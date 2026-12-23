@@ -1,0 +1,68 @@
+@layer templates {
+  .community-discuss-search-found,
+  .community-discuss-search-none {
+    margin: 0 0 var(--space-4);
+    color: var(--ink-dim);
+    font-size: 0.875rem;
+  }
+
+  .community-discuss-search-found strong {
+    color: var(--ink);
+    font-weight: var(--weight-semibold);
+  }
+
+  .community-discuss-hits {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .community-discuss-hit {
+    padding: var(--space-3) 0;
+    border-bottom: 1px solid var(--rule-soft);
+  }
+
+  .community-discuss-hit:last-child {
+    border-bottom: 0;
+  }
+
+  .community-discuss-hit-title {
+    margin: 0;
+    font-family: var(--font-sans);
+    font-size: 1rem;
+    font-weight: var(--weight-medium);
+    letter-spacing: 0;
+    line-height: 1.35;
+  }
+
+  .community-discuss-hit-title a {
+    color: var(--ink);
+    text-decoration: none;
+  }
+
+  .community-discuss-hit-title a:hover {
+    text-decoration: underline;
+  }
+
+  .community-discuss-hit-excerpt {
+    margin: 0.25rem 0 0;
+    color: var(--ink-soft);
+    font-size: 0.875rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+
+  .community-discuss-hit-meta {
+    margin: 0.25rem 0 0;
+    color: var(--ink-dim);
+    font-size: 0.8125rem;
+  }
+
+  .community-discuss-hit-meta a {
+    color: var(--ink-soft);
+    text-decoration: none;
+  }
+
+  .community-discuss-hit-meta a:hover {
+    text-decoration: underline;
+  }
+}

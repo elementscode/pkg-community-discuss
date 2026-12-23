@@ -1,0 +1,67 @@
+import "./style.css";
+import { Badge } from "@elements/ui/badge";
+import { ButtonLink } from "@elements/ui/button";
+import { Icon } from "@elements/ui/icon";
+import type { Paging, ThreadListItem } from "../../models";
+import { countText } from "../../models";
+
+// ThreadList: the rows of a list of threads. Each row is the title, then one
+// quiet line: the category, who started it and when, the number of replies,
+// and who replied last. A click anywhere on a row opens its thread.
+//
+//   <ThreadList threads={data.threads} empty="No threads yet." />
+//   <Pager paging={data.paging} />
+
+<ThreadList (
+  threads: ThreadListItem[],
+  empty: string = "No threads yet.",
+
+  /* Off on a category's own page, where every row has the same category. */
+  showCategory: boolean = true,
+)>
+  <div class="community-discuss-list">
+    <article e:for={thread of threads} class={["community-discuss-row", thread.removed && "is-removed"]}>
+      <h2 class="community-discuss-row-title">
+        <a class="community-discuss-row-link" href={thread.href}>{thread.title}</a>
+      </h2>
+
+      <p class="community-discuss-row-meta">
+        <Badge e:if={thread.pinned} variant="info" icon="inline-start"><Icon name="arrow-up" size={12} /> Pinned</Badge>
+        <Badge e:if={thread.locked} variant="neutral">Locked</Badge>
+        <Badge e:if={thread.removed} variant="danger">Removed</Badge>
+        <a e:if={showCategory} class="community-discuss-row-category" href={thread.categoryHref}>{thread.categoryName}</a>
+        <span e:if={showCategory} class="community-discuss-row-sep" aria-hidden="true">&middot;</span>
+        <span>by <span class="community-discuss-row-name">{thread.author.name}</span></span>
+        <span class="community-discuss-row-sep" aria-hidden="true">&middot;</span>
+        <span>{thread.ago}</span>
+        <span class="community-discuss-row-sep" aria-hidden="true">&middot;</span>
+        <span class="community-discuss-row-replies">
+          <Icon name="message-square" size={13} />
+          {countText(thread.replyCount, "reply", "replies")}
+        </span>
+        <span e:if={thread.lastPoster !== null} class="community-discuss-row-sep" aria-hidden="true">&middot;</span>
+        <span e:if={thread.lastPoster !== null}>
+          last by <span class="community-discuss-row-name">{thread.lastPoster!.name}</span> {thread.lastAgo}
+        </span>
+      </p>
+    </article>
+
+    <p e:if={threads.length === 0} class="community-discuss-list-empty">{empty}</p>
+  </div>
+</ThreadList>
+
+<Pager (paging: Paging)>
+  <nav e:if={paging.pageCount > 1} class="community-discuss-pager" aria-label="Pages">
+    <ButtonLink e:if={paging.previousHref !== ""} href={paging.previousHref} size="sm">
+      <Icon name="chevron-left" /> Newer
+    </ButtonLink>
+    <span e:else class="community-discuss-pager-gap"></span>
+
+    <span class="community-discuss-pager-page">Page {paging.page} of {paging.pageCount}</span>
+
+    <ButtonLink e:if={paging.nextHref !== ""} href={paging.nextHref} size="sm">
+      Older <Icon name="chevron-right" />
+    </ButtonLink>
+    <span e:else class="community-discuss-pager-gap"></span>
+  </nav>
+</Pager>

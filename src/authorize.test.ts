@@ -1,0 +1,326 @@
+import { ForbiddenError, NotFoundError, test, assert, equal, throws } from "@elements/app";
+import { configure } from "./configure";
+import { DiscussAction, DiscussRequest, ReactionKind } from "./models";
+import categoryLoad from "./pages/category";
+import discussionsLoad from "./pages/discussions";
+import newThreadLoad from "./pages/new-thread";
+import searchLoad from "./pages/search";
+import threadLoad from "./pages/thread";
+import {
+  createThread,
+  editReply,
+  editThread,
+  followThread,
+  lockThread,
+  pinThread,
+  postReply,
+  react,
+  refreshThread,
+  removeCategory,
+  removePost,
+  restorePost,
+  saveCategory,
+} from "./rpc";
+import { findReply, findThread, isFollowing, listReplies, removeReply, setLocked } from "./threads";
+import { ADA, BEN, MOD, RESPONSE, allowOnly, category, community, counts, reply, request, setUp, thread } from "./test-data";
+
+const ACTIONS = [DiscussAction.Read, DiscussAction.Post, DiscussAction.Moderate];
+
+type Calls = Record<string, () => unknown>;
+
+/* The rows the guarded functions act on, written with the functions that
+   check no access, so they exist whatever the hook refuses. */
+function rows() {
+  const general = category("General");
+  const empty = category("Empty");
+  const started = thread(general.id);
+  const answer = reply(started.id);
+  const removed = reply(started.id, "Removed");
+
+  removeReply(removed.id, MOD);
+
+  return { general, empty, started, answer, removed };
+}
+
+type Rows = ReturnType<typeof rows>;
+
+/* Every function a browser can reach, under the action it passes to the
+   authorize hook. Ada is signed in and wrote the thread. */
+function guarded(made: Rows): Record<DiscussAction, Calls> {
+  return {
+    [DiscussAction.Read]: {
+      "discussions load": () => discussionsLoad(request(), RESPONSE),
+      "category load": () => categoryLoad(request({ slug: "general" }), RESPONSE),
+      "thread load": () => threadLoad(request({ id: made.started.id }), RESPONSE),
+      "search load": () => searchLoad(request({}, { q: "deploy" }), RESPONSE),
+      refreshThread: () => refreshThread(made.started.id),
+    },
+
+    [DiscussAction.Post]: {
+      "new thread load": () => newThreadLoad(request(), RESPONSE),
+      createThread: () => createThread({ categoryId: made.general.id, title: "New", body: "Text" }),
+      postReply: () => postReply({ threadId: made.started.id, parentReplyId: null, body: "Hi" }),
+      editThread: () => editThread(made.started.id, { title: "Changed", body: "Changed" }),
+      removePost: () => removePost(made.started.id, null, null),
+      react: () => react(made.started.id, null, ReactionKind.Heart),
+      followThread: () => followThread(made.started.id, false),
+    },
+
+    [DiscussAction.Moderate]: {
+      pinThread: () => pinThread(made.started.id, true),
+      lockThread: () => lockThread(made.started.id, true),
+      restorePost: () => restorePost(made.started.id, made.removed.id),
+      saveCategory: () => saveCategory({ name: "Ideas" }),
+      removeCategory: () => removeCategory(made.empty.id),
+    },
+  };
+}
+
+test("authorize", () => {
+  test("with no authorize hook every page and every rpc function refuses and nothing is written", () => {
+    setUp();
+
+    const made = rows();
+    const before = counts();
+
+    configure({}, { currentUserId: () => ADA });
+
+    for (const action of ACTIONS) {
+      const calls = guarded(made)[action];
+
+      for (const name of Object.keys(calls)) {
+        assert(throws(calls[name]) instanceof ForbiddenError, `${name} refuses with no hook`);
+      }
+    }
+
+    equal(counts(), before);
+  });
+
+  for (const refusedAction of ACTIONS) {
+    test(`a hook that refuses ${DiscussAction[refusedAction]} refuses exactly its functions`, () => {
+      setUp();
+
+      const made = rows();
+      const before = counts();
+
+      // Editing or removing one's own post asks for Post, and the page of a
+      // thread asks for Read first, so the other actions are all allowed.
+      allowOnly(ACTIONS.filter((action) => action !== refusedAction));
+
+      const refusedCalls = guarded(made)[refusedAction];
+
+      for (const name of Object.keys(refusedCalls)) {
+        const err = throws(refusedCalls[name]);
+
+        assert(err instanceof ForbiddenError, `${name} is refused, got ${err}`);
+      }
+
+      equal(counts(), before);
+
+      for (const action of ACTIONS) {
+        if (action === refusedAction) {
+          continue;
+        }
+
+        const calls = guarded(made)[action];
+        const first = Object.keys(calls)[0];
+
+        calls[first]();
+      }
+    });
+  }
+
+  test("an async authorize hook that rejects refuses before anything is read or written", () => {
+    setUp();
+
+    const made = rows();
+    const before = counts();
+
+    setUp(ADA, {
+      authorize: async () => {
+        await new Promise((done) => setTimeout(done, 5));
+
+        throw new ForbiddenError("not you");
+      },
+    });
+
+    for (const action of ACTIONS) {
+      const calls = guarded(made)[action];
+
+      for (const name of Object.keys(calls)) {
+        const err = throws(calls[name]);
+
+        assert(err instanceof ForbiddenError, `${name} is refused by the async hook, got ${err}`);
+        equal(err.message, "not you");
+      }
+    }
+
+    equal(counts(), before);
+    equal(findThread(made.started.id).title, made.started.title);
+    equal(isFollowing(made.started.id, ADA), true);
+  });
+
+  test("the hook is given the action, the current user and what the action is about", () => {
+    const asked: { action: DiscussAction; about: DiscussRequest }[] = [];
+
+    setUp(BEN, { authorize: (action, about) => { asked.push({ action, about }); } });
+
+    const made = rows();
+
+    asked.length = 0;
+    postReply({ threadId: made.started.id, parentReplyId: made.answer.id, body: "Buy my course" });
+
+    equal(asked[0].action, DiscussAction.Post);
+    equal(asked[0].about, {
+      operation: "postReply",
+      threadId: made.started.id,
+      replyId: made.answer.id,
+      body: "Buy my course",
+      userId: BEN,
+    });
+
+    asked.length = 0;
+    createThread({ categoryId: made.general.id, title: "Hello", body: "Text" });
+
+    equal(asked[0].about, {
+      operation: "createThread",
+      categoryId: made.general.id,
+      title: "Hello",
+      body: "Text",
+      userId: BEN,
+    });
+  });
+
+  test("a hook can refuse by what is posted, which is where a spam check goes", () => {
+    setUp(BEN, {
+      authorize: (action, about) => {
+        if (action === DiscussAction.Post && (about.body ?? "").includes("casino")) {
+          throw new ForbiddenError("That looks like spam.");
+        }
+      },
+    });
+
+    const made = rows();
+    const before = counts();
+    const err = throws(() => postReply({ threadId: made.started.id, parentReplyId: null, body: "Best casino bonus" }));
+
+    equal(err.message, "That looks like spam.");
+    equal(counts(), before);
+    equal(postReply({ threadId: made.started.id, parentReplyId: null, body: "Thanks" }).replyCount, 2);
+  });
+
+  test("a visitor who is not signed in reads when the hook allows it and cannot post even when the hook allows that", () => {
+    setUp(null);
+
+    const made = rows();
+    const before = counts();
+    const calls = guarded(made);
+
+    for (const name of Object.keys(calls[DiscussAction.Read])) {
+      calls[DiscussAction.Read][name]();
+    }
+
+    for (const action of [DiscussAction.Post, DiscussAction.Moderate]) {
+      for (const name of Object.keys(calls[action])) {
+        if (name === "new thread load") {
+          continue;
+        }
+
+        assert(throws(calls[action][name]) instanceof ForbiddenError, `${name} refuses a visitor`);
+      }
+    }
+
+    equal(counts(), before);
+  });
+
+  test("a member edits and removes their own posts and nobody else's", () => {
+    community(BEN);
+
+    const made = rows();
+
+    assert(throws(() => editThread(made.started.id, { title: "Mine now", body: "x" })) instanceof ForbiddenError);
+    assert(throws(() => removePost(made.started.id, null, null)) instanceof ForbiddenError);
+    equal(findThread(made.started.id).title, made.started.title);
+    equal(findThread(made.started.id).removedAt, null);
+
+    editReply(made.answer.id, "Edited by Ben");
+
+    equal(findReply(made.answer.id).body, "Edited by Ben");
+
+    removePost(made.started.id, made.answer.id, "ignored reason");
+
+    equal(findReply(made.answer.id).removedByUserId, BEN);
+
+    community(ADA);
+
+    assert(throws(() => editReply(made.answer.id, "Ada was here")) instanceof ForbiddenError);
+    assert(throws(() => restorePost(made.started.id, made.answer.id)) instanceof ForbiddenError);
+    assert(throws(() => pinThread(made.started.id, true)) instanceof ForbiddenError);
+    assert(throws(() => lockThread(made.started.id, true)) instanceof ForbiddenError);
+    assert(throws(() => saveCategory({ name: "Mine" })) instanceof ForbiddenError);
+
+    equal(editThread(made.started.id, { title: "Edited by Ada", body: "Body" }).title, "Edited by Ada");
+  });
+
+  test("a moderator edits, removes with a reason, restores, pins and locks", () => {
+    community(MOD);
+
+    const made = rows();
+
+    equal(editReply(made.answer.id, "Tidied").replies[0].body, "Tidied");
+    equal(removePost(made.started.id, made.answer.id, "Off topic").replies[0].removedReason, "Off topic");
+    equal(findReply(made.answer.id).removedByUserId, MOD);
+    equal(restorePost(made.started.id, made.answer.id).replies[0].removed, false);
+    equal(pinThread(made.started.id, true).pinned, true);
+    equal(lockThread(made.started.id, true).locked, true);
+    equal(removePost(made.started.id, null, "Spam").removed, true);
+    equal(restorePost(made.started.id, null).removed, false);
+    equal(saveCategory({ name: "Ideas" }).slug, "ideas");
+    removeCategory(made.empty.id);
+  });
+
+  test("a locked thread takes a reply from a moderator and from nobody else", () => {
+    community(BEN);
+
+    const made = rows();
+
+    setLocked(made.started.id, true);
+
+    const err = throws(() => postReply({ threadId: made.started.id, parentReplyId: null, body: "Hi" }));
+
+    assert(err instanceof ForbiddenError);
+    equal(err.message, "This thread is locked.");
+    equal(listReplies(made.started.id).length, 2);
+
+    community(MOD);
+    postReply({ threadId: made.started.id, parentReplyId: null, body: "Closing note" });
+
+    equal(listReplies(made.started.id).length, 3);
+  });
+
+  test("removePost and restorePost refuse a reply of another thread", () => {
+    community(MOD);
+
+    const made = rows();
+    const other = thread(made.general.id, "Other");
+
+    assert(throws(() => removePost(other.id, made.answer.id, null)) instanceof NotFoundError);
+    assert(throws(() => restorePost(other.id, made.removed.id)) instanceof NotFoundError);
+    equal(findReply(made.answer.id).removedAt, null);
+  });
+
+  test("react and followThread act for the current person", () => {
+    community(BEN);
+
+    const made = rows();
+
+    equal(react(made.started.id, null, ReactionKind.Rocket).post.reactions, [{ kind: ReactionKind.Rocket, count: 1, mine: true }]);
+    equal(react(made.started.id, null, ReactionKind.Rocket).post.reactions, []);
+    assert(throws(() => react(made.started.id, null, "applause" as ReactionKind)) instanceof NotFoundError);
+    equal(followThread(made.started.id, false), false);
+    equal(isFollowing(made.started.id, BEN), false);
+    equal(followThread(made.started.id, true), true);
+    equal(isFollowing(made.started.id, BEN), true);
+    equal(refreshThread(made.started.id).following, true);
+  });
+});

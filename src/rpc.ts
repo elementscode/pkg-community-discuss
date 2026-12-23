@@ -1,0 +1,325 @@
+import { ForbiddenError, NotFoundError } from "@elements/app";
+import { deleteCategory, findCategory, recordCategory } from "./categories";
+import { allowed, authorize, authorizePoster, discussOptions } from "./configure";
+import { announceChange } from "./live";
+import { Category, DiscussAction, NewCategory, Post, ReactionKind, REACTION_KINDS, Thread } from "./models";
+import { toggleReaction } from "./reactions";
+import {
+  findReply,
+  findThread,
+  follow,
+  isFollowing,
+  recordReply,
+  recordThread,
+  removeReply,
+  removeThread,
+  restoreReply,
+  restoreThread,
+  setLocked,
+  setPinned,
+  unfollow,
+  updateReply,
+  updateThread,
+} from "./threads";
+import { threadPosts } from "./views";
+
+/** A thread and its posts as the thread page shows them to one person. */
+export interface ThreadState {
+  id: string;
+  title: string;
+  categoryName: string;
+  categoryHref: string;
+  pinned: boolean;
+  locked: boolean;
+  removed: boolean;
+
+  /** Whether the current person follows the thread. */
+  following: boolean;
+
+  /** The thread's own body. */
+  post: Post;
+
+  /** The top-level replies, the oldest first, each with the replies under it. */
+  replies: Post[];
+  replyCount: number;
+}
+
+/**
+ * A thread as one person sees it. A removed thread is not found, except by
+ * a moderator and by its author.
+ *
+ * @server
+ */
+export function threadState(thread: Thread, viewerUserId: string | null, canModerate: boolean): ThreadState {
+  if (thread.removedAt !== null && !canModerate && thread.authorUserId !== viewerUserId) {
+    throw new NotFoundError("No thread has that id.");
+  }
+
+  const category = findCategory(thread.categoryId);
+  const posts = threadPosts(thread, viewerUserId, canModerate);
+
+  return {
+    id: thread.id,
+    title: thread.title,
+    categoryName: category.name,
+    categoryHref: `${discussOptions().path}/c/${category.slug}`,
+    pinned: thread.pinned,
+    locked: thread.locked,
+    removed: thread.removedAt !== null,
+    following: viewerUserId !== null && isFollowing(thread.id, viewerUserId),
+    post: posts.post,
+    replies: posts.replies,
+    replyCount: posts.replyCount,
+  };
+}
+
+/* The thread as the current person sees it after a write, and a notice to
+   every other open page of the thread. */
+function changed(threadId: string, viewerUserId: string | null): ThreadState {
+  announceChange(threadId);
+
+  return threadState(findThread(threadId), viewerUserId, allowed(DiscussAction.Moderate, { operation: "moderate", threadId }));
+}
+
+/**
+ * The thread as the current person sees it now. The thread page calls it
+ * when it is told the thread changed.
+ *
+ * @rpc
+ */
+export function refreshThread(threadId: string): ThreadState {
+  const userId = authorize(DiscussAction.Read, { operation: "refreshThread", threadId });
+
+  return threadState(findThread(threadId), userId, allowed(DiscussAction.Moderate, { operation: "moderate", threadId }));
+}
+
+/**
+ * Starts a thread as the current person and returns its URL.
+ *
+ * @rpc
+ */
+export function createThread(input: { categoryId: string; title: string; body: string }): string {
+  const userId = authorizePoster(DiscussAction.Post, {
+    operation: "createThread",
+    categoryId: input.categoryId,
+    title: input.title,
+    body: input.body,
+  });
+
+  const thread = recordThread({
+    categoryId: input.categoryId,
+    authorUserId: userId,
+    title: input.title,
+    body: input.body,
+  });
+
+  return `${discussOptions().path}/threads/${thread.id}`;
+}
+
+/**
+ * Replies to a thread as the current person. A locked thread takes replies
+ * only from a moderator.
+ *
+ * @rpc
+ */
+export function postReply(input: { threadId: string; parentReplyId: string | null; body: string }): ThreadState {
+  const userId = authorizePoster(DiscussAction.Post, {
+    operation: "postReply",
+    threadId: input.threadId,
+    replyId: input.parentReplyId ?? undefined,
+    body: input.body,
+  });
+
+  const thread = findThread(input.threadId);
+
+  if (thread.locked && !allowed(DiscussAction.Moderate, { operation: "moderate", threadId: thread.id })) {
+    throw new ForbiddenError("This thread is locked.");
+  }
+
+  recordReply({
+    threadId: thread.id,
+    parentReplyId: input.parentReplyId,
+    authorUserId: userId,
+    body: input.body,
+  });
+
+  return changed(thread.id, userId);
+}
+
+/* Throws unless the current person wrote the post or is a moderator. */
+function checkOwnOrModerator(authorUserId: string, userId: string, threadId: string): void {
+  if (authorUserId !== userId && !allowed(DiscussAction.Moderate, { operation: "moderate", threadId })) {
+    throw new ForbiddenError("Only its author or a moderator can change this post.");
+  }
+}
+
+/**
+ * Changes a thread's title and body. Its author and a moderator can.
+ *
+ * @rpc
+ */
+export function editThread(threadId: string, change: { title: string; body: string }): ThreadState {
+  const userId = authorizePoster(DiscussAction.Post, {
+    operation: "editThread",
+    threadId,
+    title: change.title,
+    body: change.body,
+  });
+
+  const thread = findThread(threadId);
+
+  checkOwnOrModerator(thread.authorUserId, userId, thread.id);
+  updateThread(thread.id, change, userId);
+
+  return changed(thread.id, userId);
+}
+
+/**
+ * Changes a reply's body. Its author and a moderator can.
+ *
+ * @rpc
+ */
+export function editReply(replyId: string, body: string): ThreadState {
+  const userId = authorizePoster(DiscussAction.Post, { operation: "editReply", replyId, body });
+  const reply = findReply(replyId);
+
+  checkOwnOrModerator(reply.authorUserId, userId, reply.threadId);
+  updateReply(reply.id, body, userId);
+
+  return changed(reply.threadId, userId);
+}
+
+/**
+ * Removes a thread, or with a replyId one reply of it. The author of the
+ * post and a moderator can. A moderator may give a reason.
+ *
+ * @rpc
+ */
+export function removePost(threadId: string, replyId: string | null, reason: string | null): ThreadState {
+  const userId = authorizePoster(DiscussAction.Post, { operation: "removePost", threadId, replyId: replyId ?? undefined });
+  const thread = findThread(threadId);
+
+  if (replyId === null) {
+    checkOwnOrModerator(thread.authorUserId, userId, thread.id);
+    removeThread(thread.id, userId, reason);
+  } else {
+    const reply = findReply(replyId);
+
+    if (reply.threadId !== thread.id) {
+      throw new NotFoundError("No reply has that id.");
+    }
+
+    checkOwnOrModerator(reply.authorUserId, userId, thread.id);
+    removeReply(reply.id, userId, reason);
+  }
+
+  return changed(thread.id, userId);
+}
+
+/**
+ * Puts a removed thread, or a removed reply, back. A moderator can.
+ *
+ * @rpc
+ */
+export function restorePost(threadId: string, replyId: string | null): ThreadState {
+  const userId = authorizePoster(DiscussAction.Moderate, { operation: "restorePost", threadId, replyId: replyId ?? undefined });
+  const thread = findThread(threadId);
+
+  if (replyId === null) {
+    restoreThread(thread.id);
+  } else {
+    const reply = findReply(replyId);
+
+    if (reply.threadId !== thread.id) {
+      throw new NotFoundError("No reply has that id.");
+    }
+
+    restoreReply(reply.id);
+  }
+
+  return changed(thread.id, userId);
+}
+
+/**
+ * Pins a thread to the top of the lists, or takes it down. A moderator can.
+ *
+ * @rpc
+ */
+export function pinThread(threadId: string, pinned: boolean): ThreadState {
+  const userId = authorizePoster(DiscussAction.Moderate, { operation: "pinThread", threadId });
+
+  setPinned(threadId, pinned);
+
+  return changed(threadId, userId);
+}
+
+/**
+ * Locks a thread, so it takes no new replies, or opens it. A moderator can.
+ *
+ * @rpc
+ */
+export function lockThread(threadId: string, locked: boolean): ThreadState {
+  const userId = authorizePoster(DiscussAction.Moderate, { operation: "lockThread", threadId });
+
+  setLocked(threadId, locked);
+
+  return changed(threadId, userId);
+}
+
+/**
+ * Adds the current person's reaction to a thread or a reply, or takes it
+ * away when it is already there.
+ *
+ * @rpc
+ */
+export function react(threadId: string, replyId: string | null, kind: ReactionKind): ThreadState {
+  const userId = authorizePoster(DiscussAction.Post, { operation: "react", threadId, replyId: replyId ?? undefined });
+
+  if (!REACTION_KINDS.includes(kind)) {
+    throw new NotFoundError("No reaction has that name.");
+  }
+
+  toggleReaction(threadId, replyId, userId, kind);
+
+  return changed(threadId, userId);
+}
+
+/**
+ * Makes the current person a follower of a thread, or with false stops it.
+ * Returns whether the person follows it now.
+ *
+ * @rpc
+ */
+export function followThread(threadId: string, following: boolean): boolean {
+  const userId = authorizePoster(DiscussAction.Post, { operation: "followThread", threadId });
+  const thread = findThread(threadId);
+
+  if (following) {
+    follow(thread.id, userId);
+  } else {
+    unfollow(thread.id, userId);
+  }
+
+  return following;
+}
+
+/**
+ * Adds a category, or with an id changes it. A moderator can.
+ *
+ * @rpc
+ */
+export function saveCategory(input: NewCategory): Category {
+  authorizePoster(DiscussAction.Moderate, { operation: "saveCategory", categoryId: input.id });
+
+  return recordCategory(input);
+}
+
+/**
+ * Deletes a category that has no threads. A moderator can.
+ *
+ * @rpc
+ */
+export function removeCategory(categoryId: string): void {
+  authorizePoster(DiscussAction.Moderate, { operation: "removeCategory", categoryId });
+  deleteCategory(categoryId);
+}

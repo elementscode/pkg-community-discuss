@@ -1,0 +1,62 @@
+import "./style.css";
+import { Icon } from "@elements/ui/icon";
+import { Input } from "@elements/ui/input";
+
+// PageHead: the top of a list page. The heading with the page's main button
+// beside it, a line under it, and the search box. The button goes in the
+// default slot.
+//
+//   <PageHead title="Discussions" lede="..." path={data.path}>
+//     <ButtonLink href={`${data.path}/new`} variant="primary">New thread</ButtonLink>
+//   </PageHead>
+//
+// CategoryTabs: every category as a tab, after one for all threads.
+
+export interface CategoryTab {
+  id: string;
+  name: string;
+  href: string;
+}
+
+<PageHead (
+  title: string,
+  lede: string = "",
+
+  /* The discussions path. The search box sends its words to `<path>/search`. */
+  path: string,
+
+  /* The words already searched for, on the search page. */
+  query: string = "",
+)>
+  <header class="community-discuss-head">
+    <div class="community-discuss-head-row">
+      <h1 class="community-discuss-head-title">{title}</h1>
+      <div class="community-discuss-head-actions"><slot/></div>
+    </div>
+
+    <p e:if={lede !== ""} class="community-discuss-head-lede">{lede}</p>
+
+    <form class="community-discuss-search" method="get" action={`${path}/search`} role="search">
+      <Icon name="search" class="community-discuss-search-icon" />
+      <Input type="search" name="q" value={query} placeholder="Search threads and replies" aria-label="Search threads and replies" />
+    </form>
+  </header>
+</PageHead>
+
+<CategoryTabs (
+  tabs: CategoryTab[],
+  path: string,
+
+  /* The id of the category whose page this is, or "" on the page of all threads. */
+  active: string = "",
+)>
+  <nav e:if={tabs.length > 0} class="tab-list community-discuss-tabs" aria-label="Categories">
+    <a class={["tab", active === "" && "is-active"]} aria-current={active === "" ? "page" : undefined} href={path}>All</a>
+    <a
+      e:for={tab of tabs}
+      class={["tab", active === tab.id && "is-active"]}
+      aria-current={active === tab.id ? "page" : undefined}
+      href={tab.href}
+    >{tab.name}</a>
+  </nav>
+</CategoryTabs>

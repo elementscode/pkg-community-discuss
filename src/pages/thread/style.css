@@ -1,0 +1,432 @@
+@layer templates {
+  /* The thread beside its details. At 960px and below the details go under. */
+  .community-discuss-thread {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 15rem;
+    gap: var(--space-8);
+    align-items: start;
+  }
+
+  .community-discuss-thread-main {
+    min-width: 0;
+    max-width: 820px;
+  }
+
+  .community-discuss-back-sep {
+    margin-inline: 0.25rem;
+    color: var(--ink-faint);
+  }
+
+  .community-discuss-thread-title {
+    margin: 0;
+    font-size: 2.375rem;
+    font-weight: var(--weight-semibold);
+    letter-spacing: -0.025em;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+  }
+
+  .community-discuss-thread-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.5rem;
+    margin: var(--space-3) 0 var(--space-6);
+    color: var(--ink-dim);
+    font-size: 0.8125rem;
+  }
+
+  .community-discuss-thread-foot {
+    margin-top: var(--space-5);
+  }
+
+  /* One post: who, when, the text, then its actions. */
+  .community-discuss-post {
+    padding: 0.875rem 1rem;
+    scroll-margin-top: 5rem;
+  }
+
+  .community-discuss-post:target {
+    box-shadow: inset 2px 0 0 var(--accent);
+  }
+
+  .community-discuss-post-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.5rem;
+    margin-bottom: 0.375rem;
+    color: var(--ink-dim);
+    font-size: 0.8125rem;
+  }
+
+  .community-discuss-post-name {
+    color: var(--ink);
+    font-weight: var(--weight-semibold);
+  }
+
+  .community-discuss-post-time {
+    color: var(--ink-dim);
+    text-decoration: none;
+  }
+
+  .community-discuss-post-time:hover {
+    color: var(--ink);
+    text-decoration: underline;
+  }
+
+  .community-discuss-post-edited {
+    color: var(--ink-soft);
+  }
+
+  .community-discuss-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.1875rem 0.375rem;
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-sm);
+    color: var(--ink-soft);
+    font-size: 0.625rem;
+    font-weight: var(--weight-medium);
+    letter-spacing: 0.06em;
+    line-height: 1;
+    text-transform: uppercase;
+  }
+
+  .community-discuss-post-removed {
+    margin: 0;
+    color: var(--ink-soft);
+    font-size: 0.875rem;
+    font-style: italic;
+  }
+
+  .community-discuss-post-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.875rem;
+  }
+
+  /* Reply, Edit and Remove are boxes the height of a reaction. */
+  .community-discuss-action,
+  .community-discuss-reaction {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3125rem;
+    height: 1.75rem;
+    padding: 0 0.625rem;
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-md);
+    background: var(--bg);
+    color: var(--ink-dim);
+    font: inherit;
+    font-size: 0.75rem;
+    font-weight: var(--weight-medium);
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .community-discuss-action:hover,
+  .community-discuss-reaction:not(:disabled):hover {
+    border-color: var(--rule-strong);
+    color: var(--ink);
+  }
+
+  .community-discuss-reaction:disabled {
+    cursor: default;
+  }
+
+  .community-discuss-reaction.is-mine {
+    border-color: var(--accent-edge);
+    background: var(--accent-soft);
+    color: var(--accent-deep);
+  }
+
+  .community-discuss-reaction.is-add {
+    padding: 0 0.4375rem;
+  }
+
+  .community-discuss-reaction.is-open {
+    border-color: var(--rule-strong);
+    color: var(--ink);
+  }
+
+  .community-discuss-reactions {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem;
+  }
+
+  .community-discuss-reaction-picker {
+    display: inline-flex;
+    align-items: center;
+    height: 1.75rem;
+    padding: 0 0.25rem;
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-md);
+    background: var(--bg);
+  }
+
+  .community-discuss-reaction-choice {
+    width: 1.625rem;
+    height: 1.5rem;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    font-size: 0.875rem;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .community-discuss-reaction-choice:hover {
+    background: var(--bg-soft);
+  }
+
+  /* What a post refers to: the token, the title and where it stands. */
+  .community-discuss-references {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+    margin: 0.75rem 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .community-discuss-reference {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.375rem 0.625rem;
+    border: 1px solid var(--rule-soft);
+    border-radius: var(--radius-md);
+    background: var(--bg-soft);
+    font-size: 0.8125rem;
+  }
+
+  .community-discuss-reference-link {
+    display: inline-flex;
+    min-width: 0;
+    gap: 0.375rem;
+    color: var(--ink);
+    text-decoration: none;
+  }
+
+  .community-discuss-reference-link:hover .community-discuss-reference-title {
+    text-decoration: underline;
+  }
+
+  .community-discuss-reference-token {
+    color: var(--ink-dim);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .community-discuss-reference-title {
+    font-weight: var(--weight-medium);
+    overflow-wrap: anywhere;
+  }
+
+  .community-discuss-edit {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .community-discuss-edit input,
+  .community-discuss-edit textarea,
+  .community-discuss-card-reply textarea,
+  .community-discuss-compose textarea {
+    width: 100%;
+  }
+
+  .community-discuss-edit-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .community-discuss-remove {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    margin-top: 0.75rem;
+    padding: 0.5rem 0.625rem;
+    border: 1px solid var(--danger-edge);
+    border-radius: var(--radius-md);
+    background: var(--danger-soft);
+    font-size: 0.8125rem;
+  }
+
+  .community-discuss-remove-ask {
+    color: var(--danger-ink);
+    font-weight: var(--weight-medium);
+  }
+
+  .community-discuss-remove input {
+    flex: 1 1 12rem;
+    min-width: 0;
+  }
+
+  .community-discuss-error {
+    margin: 0.5rem 0 0;
+    color: var(--danger-ink);
+    font-size: 0.8125rem;
+  }
+
+  .community-discuss-edit-actions .community-discuss-error {
+    margin: 0;
+  }
+
+  /* The replies: a count, then one card for each top-level reply. */
+  .community-discuss-replies {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    margin-top: var(--space-8);
+  }
+
+  .community-discuss-replies-count,
+  .community-discuss-compose-title {
+    margin: 0;
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 1rem;
+    font-weight: var(--weight-semibold);
+    letter-spacing: 0;
+    line-height: 1.4;
+  }
+
+  .community-discuss-compose-title {
+    font-size: 0.875rem;
+  }
+
+  .community-discuss-card {
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-lg);
+    background: var(--bg);
+  }
+
+  /* The replies under a reply sit under a rule across the card, their text
+     indented under the reply they answer. */
+  .community-discuss-nested .community-discuss-post {
+    padding-left: 2.5rem;
+    border-top: 1px solid var(--rule-soft);
+  }
+
+  .community-discuss-card-reply {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: 0.75rem 1rem;
+    border-top: 1px solid var(--rule-soft);
+    border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+    background: var(--bg-soft);
+  }
+
+  .community-discuss-compose {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin-top: var(--space-2);
+  }
+
+  .community-discuss-join,
+  .community-discuss-notice {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    margin: 0;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-md);
+    background: var(--bg);
+    color: var(--ink-soft);
+    font-size: 0.9375rem;
+  }
+
+  .community-discuss-join {
+    display: block;
+  }
+
+  /* Beside the thread: follow, who is in it, and the moderator's tools. */
+  .community-discuss-aside {
+    position: sticky;
+    top: var(--space-6);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-6);
+    padding-top: var(--space-8);
+  }
+
+  .community-discuss-aside-title {
+    margin: 0 0 var(--space-2);
+    color: var(--ink-dim);
+    font-family: var(--font-sans);
+    font-size: 0.6875rem;
+    font-weight: var(--weight-semibold);
+    letter-spacing: 0.06em;
+    line-height: 1.4;
+    text-transform: uppercase;
+  }
+
+  .community-discuss-aside-hint {
+    margin: var(--space-2) 0 0;
+    color: var(--ink-dim);
+    font-size: 0.75rem;
+    line-height: 1.45;
+  }
+
+  .community-discuss-people {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: 0.8125rem;
+  }
+
+  .community-discuss-people li {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+
+  .community-discuss-moderate {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  @media (max-width: 960px) {
+    .community-discuss-thread {
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-6);
+    }
+
+    .community-discuss-aside {
+      position: static;
+      padding-top: 0;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .community-discuss-thread-title {
+      font-size: 1.625rem;
+    }
+
+    .community-discuss-post {
+      padding: 0.75rem;
+    }
+
+    .community-discuss-nested .community-discuss-post {
+      padding-left: 1.5rem;
+    }
+  }
+}

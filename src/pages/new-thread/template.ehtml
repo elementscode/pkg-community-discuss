@@ -1,0 +1,84 @@
+import "./style.css";
+import "../../templates/page-head/style.css";
+import type { NewThreadData } from "./index";
+import { redirect } from "@elements/app";
+import { Button, ButtonLink } from "@elements/ui/button";
+import { Field } from "@elements/ui/field";
+import { Icon } from "@elements/ui/icon";
+import { Input } from "@elements/ui/input";
+import { NativeSelect } from "@elements/ui/native-select";
+import { Textarea } from "@elements/ui/textarea";
+import { createThread } from "../../rpc";
+
+/** The thread as the form holds it. */
+interface ThreadForm {
+  categoryId: string;
+  title: string;
+  body: string;
+  error: string;
+  saving: boolean;
+}
+
+/* Starts the thread and opens it. */
+function onPost(form: ThreadForm): void {
+  if (form.title.trim() === "" || form.body.trim() === "") {
+    form.error = "Give the thread a title and write something first.";
+
+    return;
+  }
+
+  form.saving = true;
+  form.error = "";
+
+  try {
+    redirect(createThread({ categoryId: form.categoryId, title: form.title, body: form.body }));
+  } catch (err) {
+    form.error = (err as Error).message;
+    form.saving = false;
+  }
+}
+
+<NewThread (
+  data: NewThreadData,
+  private form: ThreadForm = {
+    categoryId: data.categoryId,
+    title: "",
+    body: "",
+    error: "",
+    saving: false,
+  },
+)>
+  <div class="community-discuss-page community-discuss-new">
+    <p class="community-discuss-back"><a href={data.path}><Icon name="chevron-left" size={14} /> Discussions</a></p>
+
+    <h1>New thread</h1>
+
+    <p e:if={data.categories.length === 0} class="community-discuss-new-none">
+      There is no category to post in yet. A moderator adds the first one.
+    </p>
+
+    <form e:else class="community-discuss-new-form" onsubmit={() => onPost(form)}>
+      <Field label="Category">
+        <NativeSelect
+          name="categoryId"
+          value={form.categoryId}
+          options={data.categories.map((category) => ({ value: category.id, label: category.name }))}
+        />
+      </Field>
+
+      <Field label="Title">
+        <Input name="title" value={form.title} maxlength={300} placeholder="What is it about?" required autoFocus />
+      </Field>
+
+      <Field label="Body" description="Markdown works: **bold**, lists, links and code.">
+        <Textarea name="body" value={form.body} rows={10} maxRows={30} placeholder="Write the details" />
+      </Field>
+
+      <div class="community-discuss-new-actions">
+        <Button type="submit" variant="primary" loading={form.saving}>Post thread</Button>
+        <ButtonLink href={data.path} variant="ghost">Cancel</ButtonLink>
+        <p class="community-discuss-new-error" role="alert">{form.error}</p>
+      </div>
+    </form>
+  </div>
+</NewThread>

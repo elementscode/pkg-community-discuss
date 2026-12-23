@@ -1,0 +1,516 @@
+import "./style.css";
+import "../../templates/page-head/style.css";
+import type { ThreadData } from "./index";
+import { Avatar } from "@elements/ui/avatar";
+import { Badge, BadgeLink } from "@elements/ui/badge";
+import { Button, ButtonLink } from "@elements/ui/button";
+import { Icon } from "@elements/ui/icon";
+import { Input } from "@elements/ui/input";
+import { Textarea } from "@elements/ui/textarea";
+import { Post, REACTION_KINDS, ReactionKind, Reference, countText, reactionEmoji, reactionName } from "../../models";
+import {
+  ThreadState,
+  editReply,
+  editThread,
+  followThread,
+  lockThread,
+  pinThread,
+  postReply,
+  react,
+  refreshThread,
+  removePost,
+  restorePost,
+} from "../../rpc";
+import { Body } from "../../templates/body";
+
+/** The thread as the page holds it. A write puts the thread it returns here. */
+interface View {
+  thread: ThreadState;
+}
+
+/**
+ * What the person is doing on the page. One reply box, one edit box, one
+ * reaction picker and one removal are open at a time, each named by the id
+ * of its post. "" is none.
+ */
+interface Ui {
+  /** The text of the box at the end of the thread. */
+  body: string;
+
+  /** The top-level reply whose reply box is open, and that box's text. */
+  replyTo: string;
+  replyBody: string;
+
+  /** The post being edited, with the text and, for the thread, the title. */
+  editing: string;
+  editTitle: string;
+  editBody: string;
+
+  /** The post whose reaction picker is open. */
+  reacting: string;
+
+  /** The post being removed, and the reason typed for it. */
+  removing: string;
+  reason: string;
+
+  /** What is being sent, such as "reply" or "edit", or "" when nothing is. */
+  busy: string;
+
+  /** What the last write answered when it failed, and the post it was about. */
+  error: string;
+  errorAt: string;
+}
+
+function fail(ui: Ui, at: string, err: unknown): void {
+  ui.error = (err as Error).message;
+  ui.errorAt = at;
+  ui.busy = "";
+}
+
+/* Sends the box at the end of the thread, or the reply box of a top-level reply. */
+function onReply(view: View, ui: Ui, parentReplyId: string | null): void {
+  const at = parentReplyId ?? "new";
+  const body = parentReplyId === null ? ui.body : ui.replyBody;
+
+  if (body.trim() === "") {
+    ui.error = "Write something first.";
+    ui.errorAt = at;
+
+    return;
+  }
+
+  ui.busy = `reply:${at}`;
+  ui.error = "";
+
+  try {
+    view.thread = postReply({ threadId: view.thread.id, parentReplyId, body });
+
+    if (parentReplyId === null) {
+      ui.body = "";
+    } else {
+      ui.replyBody = "";
+      ui.replyTo = "";
+    }
+
+    ui.busy = "";
+  } catch (err) {
+    fail(ui, at, err);
+  }
+}
+
+function startEdit(view: View, ui: Ui, post: Post): void {
+  ui.editing = post.id;
+  ui.editTitle = view.thread.title;
+  ui.editBody = post.body ?? "";
+  ui.removing = "";
+  ui.error = "";
+}
+
+function onSaveEdit(view: View, ui: Ui, post: Post): void {
+  ui.busy = `edit:${post.id}`;
+  ui.error = "";
+
+  try {
+    view.thread = post.replyId === null
+      ? editThread(post.threadId, { title: ui.editTitle, body: ui.editBody })
+      : editReply(post.replyId, ui.editBody);
+
+    ui.editing = "";
+    ui.busy = "";
+  } catch (err) {
+    fail(ui, post.id, err);
+  }
+}
+
+function onRemove(view: View, ui: Ui, post: Post): void {
+  ui.busy = `remove:${post.id}`;
+  ui.error = "";
+
+  try {
+    view.thread = removePost(post.threadId, post.replyId, ui.reason);
+    ui.removing = "";
+    ui.reason = "";
+    ui.busy = "";
+  } catch (err) {
+    fail(ui, post.id, err);
+  }
+}
+
+function onRestore(view: View, ui: Ui, post: Post): void {
+  ui.busy = `restore:${post.id}`;
+  ui.error = "";
+
+  try {
+    view.thread = restorePost(post.threadId, post.replyId);
+    ui.busy = "";
+  } catch (err) {
+    fail(ui, post.id, err);
+  }
+}
+
+function onReact(view: View, ui: Ui, post: Post, kind: ReactionKind): void {
+  ui.error = "";
+
+  try {
+    view.thread = react(post.threadId, post.replyId, kind);
+    ui.reacting = "";
+  } catch (err) {
+    fail(ui, post.id, err);
+  }
+}
+
+function onPin(view: View, ui: Ui): void {
+  ui.busy = "pin";
+
+  try {
+    view.thread = pinThread(view.thread.id, !view.thread.pinned);
+    ui.busy = "";
+  } catch (err) {
+    fail(ui, view.thread.id, err);
+  }
+}
+
+function onLock(view: View, ui: Ui): void {
+  ui.busy = "lock";
+
+  try {
+    view.thread = lockThread(view.thread.id, !view.thread.locked);
+    ui.busy = "";
+  } catch (err) {
+    fail(ui, view.thread.id, err);
+  }
+}
+
+function onFollow(view: View, ui: Ui): void {
+  ui.busy = "follow";
+
+  try {
+    view.thread.following = followThread(view.thread.id, !view.thread.following);
+    ui.busy = "";
+  } catch (err) {
+    fail(ui, view.thread.id, err);
+  }
+}
+
+/* Reads the thread again when another person changed it. A write of this
+   page already holds the thread it returned. */
+function onChanged(view: View, ui: Ui): void {
+  if (ui.busy !== "") {
+    return;
+  }
+
+  try {
+    view.thread = refreshThread(view.thread.id);
+  } catch (err) {
+    // The page keeps the posts it has. The next change reads them again.
+  }
+}
+
+/* Everyone who wrote in the thread, the author first, each once. */
+function participants(thread: ThreadState): Post["author"][] {
+  const seen = new Map<string, Post["author"]>();
+
+  seen.set(thread.post.author.userId, thread.post.author);
+
+  for (const reply of thread.replies) {
+    if (!reply.removed) {
+      seen.set(reply.author.userId, reply.author);
+    }
+
+    for (const nested of reply.replies) {
+      if (!nested.removed) {
+        seen.set(nested.author.userId, nested.author);
+      }
+    }
+  }
+
+  return [...seen.values()];
+}
+
+// The reactions of a post and the picker that adds one.
+<Reactions (post: Post, view: View, ui: Ui, canPost: boolean)>
+  <div class="community-discuss-reactions">
+    <button
+      e:for={reaction of post.reactions}
+      type="button"
+      class={["community-discuss-reaction", reaction.mine && "is-mine"]}
+      title={reactionName(reaction.kind)}
+      aria-label={`${reactionName(reaction.kind)}: ${reaction.count}`}
+      aria-pressed={reaction.mine ? "true" : "false"}
+      disabled={!canPost}
+      onclick={() => onReact(view, ui, post, reaction.kind)}
+    ><span aria-hidden="true">{reactionEmoji(reaction.kind)}</span> {reaction.count}</button>
+
+    <button
+      e:if={canPost}
+      type="button"
+      class={["community-discuss-reaction", "is-add", ui.reacting === post.id && "is-open"]}
+      aria-label="Add a reaction"
+      aria-expanded={ui.reacting === post.id ? "true" : "false"}
+      onclick={() => ui.reacting = ui.reacting === post.id ? "" : post.id}
+    ><Icon name="heart" size={13} /></button>
+
+    <span e:if={ui.reacting === post.id} class="community-discuss-reaction-picker" role="group" aria-label="Reactions">
+      <button
+        e:for={kind of REACTION_KINDS}
+        type="button"
+        class="community-discuss-reaction-choice"
+        title={reactionName(kind)}
+        aria-label={reactionName(kind)}
+        onclick={() => onReact(view, ui, post, kind)}
+      >{reactionEmoji(kind)}</button>
+    </span>
+  </div>
+</Reactions>
+
+// What a post refers to, each with its title and state, under the post's text.
+<References (references: Reference[])>
+  <ul e:if={references.length > 0} class="community-discuss-references">
+    <li e:for={reference of references} class="community-discuss-reference">
+      <a class="community-discuss-reference-link" href={reference.url}>
+        <span class="community-discuss-reference-token">{reference.token}</span>
+        <span class="community-discuss-reference-title">{reference.title}</span>
+      </a>
+      <Badge e:if={reference.state} variant={reference.variant ?? "neutral"} dot>{reference.state}</Badge>
+    </li>
+  </ul>
+</References>
+
+// The edit box of a post. The thread's own post has a title too.
+<EditBox (post: Post, view: View, ui: Ui)>
+  <form class="community-discuss-edit" onsubmit={() => onSaveEdit(view, ui, post)}>
+    <Input e:if={post.replyId === null} value={ui.editTitle} maxlength={300} aria-label="Title" />
+    <Textarea value={ui.editBody} rows={4} maxRows={24} aria-label="Text" />
+
+    <div class="community-discuss-edit-actions">
+      <Button type="submit" variant="primary" size="sm" loading={ui.busy === `edit:${post.id}`}>Save</Button>
+      <Button variant="ghost" size="sm" onclick={() => ui.editing = ""}>Cancel</Button>
+    </div>
+  </form>
+</EditBox>
+
+// Asks before a post is removed. A moderator removing somebody else's post can say why.
+<RemoveBox (post: Post, view: View, ui: Ui, canModerate: boolean)>
+  <form class="community-discuss-remove" onsubmit={() => onRemove(view, ui, post)}>
+    <span class="community-discuss-remove-ask">{post.replyId === null ? "Remove this thread?" : "Remove this reply?"}</span>
+    <Input
+      e:if={canModerate && !post.mine}
+      value={ui.reason}
+      size="sm"
+      placeholder="Reason, shown in its place"
+      aria-label="Reason"
+    />
+    <Button type="submit" variant="danger" size="sm" loading={ui.busy === `remove:${post.id}`}>Remove</Button>
+    <Button variant="ghost" size="sm" onclick={() => ui.removing = ""}>Cancel</Button>
+  </form>
+</RemoveBox>
+
+// One reply, top-level or nested.
+<ReplyCard (post: Post, view: View, ui: Ui, data: ThreadData, nested: boolean = false)>
+  <div id={`reply-${post.id}`} class={["community-discuss-post", nested && "is-nested", post.removed && "is-removed"]}>
+    <div class="community-discuss-post-head">
+      <Avatar src={post.author.avatarUrl ?? ""} alt={post.author.name} size="sm" />
+      <span class="community-discuss-post-name">{post.author.name}</span>
+      <span e:if={post.author.badge} class="community-discuss-chip">{post.author.badge}</span>
+      <span e:if={post.author.userId === view.thread.post.author.userId} class="community-discuss-chip">Author</span>
+      <a class="community-discuss-post-time" href={`#reply-${post.id}`}><time datetime={post.createdAt.toISOString()}>{post.ago}</time></a>
+      <span e:if={post.edited && !post.removed} class="community-discuss-post-edited">edited</span>
+    </div>
+
+    <p e:if={post.removed} class="community-discuss-post-removed">
+      This reply was removed.<span e:if={post.removedReason}> Reason: {post.removedReason}</span>
+    </p>
+
+    <EditBox e:if={!post.removed && ui.editing === post.id} {post} {view} {ui} />
+    <Body e:if={!post.removed && ui.editing !== post.id} markdown={post.markdown ?? ""} />
+    <References e:if={!post.removed && ui.editing !== post.id} references={post.references} />
+
+    <div e:if={!post.removed} class="community-discuss-post-foot">
+      <Reactions {post} {view} {ui} canPost={data.canPost} />
+
+      <button
+        e:if={!nested && (data.canPost && !view.thread.locked || data.canModerate)}
+        type="button"
+        class="community-discuss-action"
+        onclick={() => { ui.replyTo = post.id; ui.replyBody = ""; }}
+      >Reply</button>
+      <button
+        e:if={post.mine || data.canModerate}
+        type="button"
+        class="community-discuss-action"
+        onclick={() => startEdit(view, ui, post)}
+      >Edit</button>
+      <button
+        e:if={post.mine || data.canModerate}
+        type="button"
+        class="community-discuss-action"
+        onclick={() => { ui.removing = post.id; ui.reason = ""; ui.editing = ""; }}
+      >Remove</button>
+    </div>
+
+    <div e:if={post.removed && data.canModerate} class="community-discuss-post-foot">
+      <Button size="sm" loading={ui.busy === `restore:${post.id}`} onclick={() => onRestore(view, ui, post)}>Restore</Button>
+    </div>
+
+    <RemoveBox e:if={ui.removing === post.id} {post} {view} {ui} canModerate={data.canModerate} />
+    <p e:if={ui.errorAt === post.id && ui.error !== ""} class="community-discuss-error" role="alert">{ui.error}</p>
+  </div>
+</ReplyCard>
+
+<Thread (
+  data: ThreadData,
+  private view: View = { thread: data.thread },
+  private ui: Ui = {
+    body: "",
+    replyTo: "",
+    replyBody: "",
+    editing: "",
+    editTitle: "",
+    editBody: "",
+    reacting: "",
+    removing: "",
+    reason: "",
+    busy: "",
+    error: "",
+    errorAt: "",
+  },
+)>
+  <div
+    class="community-discuss-page is-wide community-discuss-thread"
+    oninit={() => data.changes.on("notify", () => onChanged(view, ui))}
+  >
+    <div class="community-discuss-thread-main">
+      <p class="community-discuss-back">
+        <a href={data.path}><Icon name="chevron-left" size={14} /> Discussions</a>
+        <span class="community-discuss-back-sep" aria-hidden="true">/</span>
+        <a href={view.thread.categoryHref}>{view.thread.categoryName}</a>
+      </p>
+
+      <h1 class="community-discuss-thread-title">{view.thread.title}</h1>
+
+      <div class="community-discuss-thread-meta">
+        <Badge e:if={view.thread.pinned} variant="info">Pinned</Badge>
+        <Badge e:if={view.thread.locked} variant="neutral">Locked</Badge>
+        <Badge e:if={view.thread.removed} variant="danger">Removed</Badge>
+        <Avatar src={view.thread.post.author.avatarUrl ?? ""} alt={view.thread.post.author.name} size="sm" />
+        <span class="community-discuss-post-name">{view.thread.post.author.name}</span>
+        <span e:if={view.thread.post.author.badge} class="community-discuss-chip">{view.thread.post.author.badge}</span>
+        <span class="community-discuss-row-sep" aria-hidden="true">&middot;</span>
+        <time datetime={view.thread.post.createdAt.toISOString()}>{view.thread.post.ago}</time>
+        <span e:if={view.thread.post.edited} class="community-discuss-post-edited">edited</span>
+      </div>
+
+      <p e:if={view.thread.removed} class="community-discuss-post-removed">
+        This thread was removed.<span e:if={view.thread.post.removedReason}> Reason: {view.thread.post.removedReason}</span>
+        Only its author and moderators can open it.
+      </p>
+
+      <EditBox e:if={!view.thread.removed && ui.editing === view.thread.id} post={view.thread.post} {view} {ui} />
+      <Body e:if={!view.thread.removed && ui.editing !== view.thread.id} markdown={view.thread.post.markdown ?? ""} class="is-lead" />
+      <References e:if={!view.thread.removed && ui.editing !== view.thread.id} references={view.thread.post.references} />
+
+      <div e:if={!view.thread.removed} class="community-discuss-post-foot community-discuss-thread-foot">
+        <Reactions post={view.thread.post} {view} {ui} canPost={data.canPost} />
+        <button
+          e:if={view.thread.post.mine || data.canModerate}
+          type="button"
+          class="community-discuss-action"
+          onclick={() => startEdit(view, ui, view.thread.post)}
+        >Edit</button>
+        <button
+          e:if={view.thread.post.mine || data.canModerate}
+          type="button"
+          class="community-discuss-action"
+          onclick={() => { ui.removing = view.thread.id; ui.reason = ""; ui.editing = ""; }}
+        >Remove</button>
+      </div>
+
+      <RemoveBox e:if={ui.removing === view.thread.id} post={view.thread.post} {view} {ui} canModerate={data.canModerate} />
+      <p e:if={ui.errorAt === view.thread.id && ui.error !== ""} class="community-discuss-error" role="alert">{ui.error}</p>
+
+      <section class="community-discuss-replies" aria-label="Replies">
+        <h2 class="community-discuss-replies-count">{countText(view.thread.replyCount, "reply", "replies")}</h2>
+
+        <div e:for={reply of view.thread.replies} class="community-discuss-card">
+          <ReplyCard post={reply} {view} {ui} {data} />
+
+          <div e:if={reply.replies.length > 0} class="community-discuss-nested">
+            <ReplyCard e:for={nested of reply.replies} post={nested} {view} {ui} {data} nested />
+          </div>
+
+          <form e:if={ui.replyTo === reply.id} class="community-discuss-card-reply" onsubmit={() => onReply(view, ui, reply.id)}>
+            <Textarea value={ui.replyBody} rows={2} maxRows={16} placeholder="Write a reply" aria-label="Reply" autoFocus />
+
+            <div class="community-discuss-edit-actions">
+              <Button type="submit" variant="primary" size="sm" loading={ui.busy === `reply:${reply.id}`}>Reply</Button>
+              <Button variant="ghost" size="sm" onclick={() => ui.replyTo = ""}>Cancel</Button>
+              <span e:if={ui.errorAt === reply.id && ui.error !== ""} class="community-discuss-error" role="alert">{ui.error}</span>
+            </div>
+          </form>
+        </div>
+
+        <p e:if={view.thread.locked} class="community-discuss-notice">
+          <Icon name="key" size={14} /> This thread is locked. It takes no new replies.
+        </p>
+
+        <form
+          e:if={(data.canPost && !view.thread.locked || data.canModerate) && !view.thread.removed}
+          class="community-discuss-compose"
+          onsubmit={() => onReply(view, ui, null)}
+        >
+          <h2 class="community-discuss-compose-title">Add a reply</h2>
+          <Textarea value={ui.body} rows={4} maxRows={24} placeholder="Write a reply. Markdown works." aria-label="Reply" />
+
+          <div class="community-discuss-edit-actions">
+            <Button type="submit" variant="primary" loading={ui.busy === "reply:new"}>Reply</Button>
+            <span e:if={ui.errorAt === "new" && ui.error !== ""} class="community-discuss-error" role="alert">{ui.error}</span>
+          </div>
+        </form>
+
+        <p e:if={data.viewer === null && !view.thread.locked} class="community-discuss-join">
+          <a href={data.signInHref}>Sign in</a> to reply.
+        </p>
+      </section>
+    </div>
+
+    <aside class="community-discuss-aside">
+      <div e:if={data.canPost} class="community-discuss-aside-group">
+        <Button block loading={ui.busy === "follow"} onclick={() => onFollow(view, ui)}>
+          <Icon name="bell" /> {view.thread.following ? "Following" : "Follow"}
+        </Button>
+        <p class="community-discuss-aside-hint">
+          {view.thread.following ? "You are told about new replies." : "Follow to be told about new replies."}
+        </p>
+      </div>
+
+      <div class="community-discuss-aside-group">
+        <h3 class="community-discuss-aside-title">Participants</h3>
+        <ul class="community-discuss-people">
+          <li e:for={person of participants(view.thread)}>
+            <Avatar src={person.avatarUrl ?? ""} alt={person.name} size="sm" />
+            <span>{person.name}</span>
+          </li>
+        </ul>
+      </div>
+
+      <div e:if={data.canModerate} class="community-discuss-aside-group">
+        <h3 class="community-discuss-aside-title">Moderation</h3>
+        <div class="community-discuss-moderate">
+          <Button size="sm" block loading={ui.busy === "pin"} onclick={() => onPin(view, ui)}>
+            {view.thread.pinned ? "Unpin" : "Pin to top"}
+          </Button>
+          <Button size="sm" block loading={ui.busy === "lock"} onclick={() => onLock(view, ui)}>
+            {view.thread.locked ? "Unlock" : "Lock"}
+          </Button>
+          <Button
+            e:if={view.thread.removed}
+            size="sm"
+            block
+            loading={ui.busy === `restore:${view.thread.id}`}
+            onclick={() => onRestore(view, ui, view.thread.post)}
+          >Restore thread</Button>
+        </div>
+      </div>
+    </aside>
+  </div>
+</Thread>

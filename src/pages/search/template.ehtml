@@ -1,0 +1,38 @@
+import "./style.css";
+import type { SearchData } from "./index";
+import { Icon } from "@elements/ui/icon";
+import { countText } from "../../models";
+import { PageHead } from "../../templates/page-head";
+import { Pager } from "../../templates/thread-list";
+
+<Search (data: SearchData)>
+  <div class="community-discuss-page community-discuss-search-page">
+    <p class="community-discuss-back"><a href={data.path}><Icon name="chevron-left" size={14} /> Discussions</a></p>
+
+    <PageHead title="Search" path={data.path} query={data.query} />
+
+    <p e:if={data.query !== ""} class="community-discuss-search-found">
+      {data.found} for <strong>{data.query}</strong>
+    </p>
+    <p e:else class="community-discuss-search-found">Type a word or a phrase. Quotes find an exact phrase.</p>
+
+    <div class="community-discuss-hits">
+      <article e:for={hit of data.hits} class="community-discuss-hit">
+        <h2 class="community-discuss-hit-title"><a href={hit.thread.href}>{hit.thread.title}</a></h2>
+        <p class="community-discuss-hit-excerpt">{hit.excerpt}</p>
+        <p class="community-discuss-hit-meta">
+          <a href={hit.thread.categoryHref}>{hit.thread.categoryName}</a>
+          &middot; by {hit.thread.author.name}
+          &middot; {hit.thread.ago}
+          &middot; {countText(hit.thread.replyCount, "reply", "replies")}
+        </p>
+      </article>
+    </div>
+
+    <p e:if={data.query !== "" && data.hits.length === 0} class="community-discuss-search-none">
+      No thread or reply has those words. Try fewer words or another spelling.
+    </p>
+
+    <Pager paging={data.paging} />
+  </div>
+</Search>

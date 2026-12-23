@@ -1,0 +1,21 @@
+import type { CategoryData } from "./index";
+import { ButtonLink } from "@elements/ui/button";
+import { Icon } from "@elements/ui/icon";
+import { CategoryTabs, PageHead } from "../../templates/page-head";
+import { Pager, ThreadList } from "../../templates/thread-list";
+
+<Category (data: CategoryData)>
+  <div class="community-discuss-page community-discuss-category-page">
+    <PageHead title={data.name} lede={data.description ?? ""} path={data.path}>
+      <ButtonLink e:if={data.canPost} href={data.newHref} variant="primary">
+        <Icon name="plus" /> New thread
+      </ButtonLink>
+      <ButtonLink e:if={!data.signedIn} href={data.signInHref} variant="primary">Sign in to post</ButtonLink>
+    </PageHead>
+
+    <CategoryTabs tabs={data.categories} path={data.path} active={data.id} />
+
+    <ThreadList threads={data.threads} empty="No threads in this category yet." showCategory={false} />
+    <Pager paging={data.paging} />
+  </div>
+</Category>

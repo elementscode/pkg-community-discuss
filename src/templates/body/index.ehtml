@@ -1,0 +1,27 @@
+import "./style.css";
+import { MessageResponse } from "@elements/ui/message";
+
+// Body: the Markdown of a thread or a reply, rendered as HTML. The renderer
+// is the one in @elements/ui. HTML in the text passes only its allowlist of
+// safe tags and attributes, and a link or an image keeps only an http, https
+// or mailto address or a path of this site, so what a person wrote cannot
+// run script in the page of whoever reads it.
+//
+//   <Body markdown={post.markdown} />
+
+<Body (markdown: string, class: string = "")>
+  <div class={["community-discuss-body", class]}>
+    <MessageResponse
+      {markdown}
+      parseIncompleteMarkdown={false}
+      allowedLinkPrefixes={["https://", "http://", "mailto:", "/", "#"]}
+      allowedImagePrefixes={["https://", "http://", "/"]}
+      allowDataImages={false}
+      linkSafety={false}
+      copyCode={false}
+      downloadCode={false}
+      tableControls={false}
+      imageDownload={false}
+    />
+  </div>
+</Body>

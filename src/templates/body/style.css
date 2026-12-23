@@ -1,0 +1,27 @@
+@layer templates {
+  /* The text of a post, a step smaller than an article's, as a comment is. */
+  .community-discuss-body {
+    color: var(--ink);
+    font-size: 0.9375rem;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+  }
+
+  .community-discuss-body.is-lead {
+    font-size: 1rem;
+    line-height: 1.7;
+  }
+
+  .community-discuss-body .message-response > :first-child {
+    margin-top: 0;
+  }
+
+  .community-discuss-body .message-response > :last-child {
+    margin-bottom: 0;
+  }
+
+  .community-discuss-body img {
+    max-width: 100%;
+    height: auto;
+  }
+}

@@ -1,0 +1,45 @@
+import { Request, Response } from "@elements/app";
+import { authorize, discussOptions } from "../../configure";
+import { DiscussAction, Paging, SearchHit, countText } from "../../models";
+import { searchThreads } from "../../search";
+import { pageOf, paging, threadListItems } from "../../views";
+
+/** What the search page shows. */
+export interface SearchData {
+  title: string;
+  path: string;
+
+  /** The words searched for, or "" before a search. */
+  query: string;
+
+  /** "3 threads", or "" before a search. */
+  found: string;
+  hits: SearchHit[];
+  paging: Paging;
+}
+
+/**
+ * Loads the search page. An app routes it at `<path>/search`. The words are
+ * `req.query.q` and the page number is `req.query.page`.
+ *
+ * @server
+ */
+export default function load(req: Request, res: Response): SearchData {
+  authorize(DiscussAction.Read, { operation: "search page" });
+
+  const options = discussOptions();
+  const query = String(req.query?.q ?? "").trim();
+  const asked = pageOf(req.query?.page);
+  const result = searchThreads(query, asked, options.pageSize);
+  const items = threadListItems(result.rows);
+  const here = `${options.path}/search?q=${encodeURIComponent(query)}`;
+
+  return {
+    title: query === "" ? "Search" : `Search: ${query}`,
+    path: options.path,
+    query,
+    found: query === "" ? "" : countText(result.total, "thread", "threads"),
+    hits: items.map((thread, index) => ({ thread, excerpt: result.rows[index].excerpt })),
+    paging: paging(asked, result.total, options.pageSize, (page) => (page > 1 ? `${here}&page=${page}` : here)),
+  };
+}
