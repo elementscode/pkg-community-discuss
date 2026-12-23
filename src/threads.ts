@@ -1,6 +1,13 @@
 import { NotFoundError, ValidationError, db, sql } from "@elements/app";
 import { findCategory } from "./categories";
-import { discussHooks, discussOptions, settle } from "./configure";
+import {
+  discussHooks,
+  discussOptions,
+  findReferences,
+  reportReferenced,
+  reportReplied,
+  reportThreadCreated,
+} from "./configure";
 import { NewReply, NewThread, Reply, Thread, ThreadFilter, ThreadSummary } from "./models";
 
 const TITLE_LENGTH = 300;
@@ -292,7 +299,7 @@ function reportReferences(thread: Thread, replyId: string | null, body: string, 
     return;
   }
 
-  const references = settle(hooks.references(body));
+  const references = findReferences(body);
 
   for (const reference of references) {
     const noticed = db.query<{ id: string }>`
@@ -310,13 +317,13 @@ function reportReferences(thread: Thread, replyId: string | null, body: string, 
     `;
 
     if (!noticed.empty()) {
-      settle(hooks.onReferenced(reference, {
+      reportReferenced(reference, {
         threadId: thread.id,
         replyId,
         title: thread.title,
         url: threadUrl(thread.id, replyId),
         byUserId,
-      }));
+      });
     }
   }
 }
@@ -332,7 +339,6 @@ export function recordThread(input: NewThread): Thread {
   const title = checkedTitle(input.title);
   const body = checkedBody(input.body, THREAD_BODY_LENGTH);
   const category = findCategory(input.categoryId);
-  const hooks = discussHooks();
 
   return db.tx(() => {
     const thread = db.query<Thread>`
@@ -352,10 +358,7 @@ export function recordThread(input: NewThread): Thread {
 
     follow(thread.id, thread.authorUserId);
     reportReferences(thread, null, thread.body, thread.authorUserId);
-
-    if (hooks.onThreadCreated) {
-      settle(hooks.onThreadCreated(thread));
-    }
+    reportThreadCreated(thread);
 
     return thread;
   });
@@ -372,7 +375,6 @@ export function recordThread(input: NewThread): Thread {
  */
 export function recordReply(input: NewReply): Reply {
   const body = checkedBody(input.body, REPLY_BODY_LENGTH);
-  const hooks = discussHooks();
 
   return db.tx(() => {
     const thread = findThread(input.threadId);
@@ -421,9 +423,7 @@ export function recordReply(input: NewReply): Reply {
     follow(thread.id, reply.authorUserId);
     reportReferences(thread, reply.id, reply.body, reply.authorUserId);
 
-    if (hooks.onReplied) {
-      settle(hooks.onReplied(reply, findThread(thread.id), others));
-    }
+    reportReplied(reply, findThread(thread.id), others);
 
     return reply;
   });

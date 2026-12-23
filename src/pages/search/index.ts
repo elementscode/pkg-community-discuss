@@ -1,6 +1,6 @@
 import { Request, Response } from "@elements/app";
 import { authorize, discussOptions } from "../../configure";
-import { DiscussAction, Paging, SearchHit, countText } from "../../models";
+import { CommunityDiscussAction, Paging, SearchHit, countText } from "../../models";
 import { searchThreads } from "../../search";
 import { pageOf, paging, threadListItems } from "../../views";
 
@@ -25,7 +25,7 @@ export interface SearchData {
  * @server
  */
 export default function load(req: Request, res: Response): SearchData {
-  authorize(DiscussAction.Read, { operation: "search page" });
+  authorize(CommunityDiscussAction.Read, { operation: "search page" });
 
   const options = discussOptions();
   const query = String(req.query?.q ?? "").trim();

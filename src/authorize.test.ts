@@ -1,6 +1,6 @@
 import { AuthError, ForbiddenError, NotFoundError, test, assert, equal, throws } from "@elements/app";
 import { configure } from "./configure";
-import { DiscussAction, DiscussRequest, ReactionKind } from "./models";
+import { CommunityDiscussAction, DiscussRequest, ReactionKind } from "./models";
 import categoryLoad from "./pages/category";
 import discussionsLoad from "./pages/discussions";
 import newThreadLoad from "./pages/new-thread";
@@ -24,7 +24,7 @@ import {
 import { findReply, findThread, isFollowing, listReplies, removeReply, setLocked } from "./threads";
 import { ADA, BEN, MOD, RESPONSE, allowOnly, category, community, counts, reply, request, setUp, thread } from "./test-data";
 
-const ACTIONS = [DiscussAction.Read, DiscussAction.Post, DiscussAction.Moderate];
+const ACTIONS = [CommunityDiscussAction.Read, CommunityDiscussAction.Post, CommunityDiscussAction.Moderate];
 
 type Calls = Record<string, () => unknown>;
 
@@ -46,9 +46,9 @@ type Rows = ReturnType<typeof rows>;
 
 /* Every function a browser can reach, under the action it passes to the
    authorize hook. Ada is signed in and wrote the thread. */
-function guarded(made: Rows): Record<DiscussAction, Calls> {
+function guarded(made: Rows): Record<CommunityDiscussAction, Calls> {
   return {
-    [DiscussAction.Read]: {
+    [CommunityDiscussAction.Read]: {
       "discussions load": () => discussionsLoad(request(), RESPONSE),
       "category load": () => categoryLoad(request({ slug: "general" }), RESPONSE),
       "thread load": () => threadLoad(request({ id: made.started.id }), RESPONSE),
@@ -56,7 +56,7 @@ function guarded(made: Rows): Record<DiscussAction, Calls> {
       refreshThread: () => refreshThread(made.started.id),
     },
 
-    [DiscussAction.Post]: {
+    [CommunityDiscussAction.Post]: {
       "new thread load": () => newThreadLoad(request(), RESPONSE),
       createThread: () => createThread({ categoryId: made.general.id, title: "New", body: "Text" }),
       postReply: () => postReply({ threadId: made.started.id, parentReplyId: null, body: "Hi" }),
@@ -66,7 +66,7 @@ function guarded(made: Rows): Record<DiscussAction, Calls> {
       followThread: () => followThread(made.started.id, false),
     },
 
-    [DiscussAction.Moderate]: {
+    [CommunityDiscussAction.Moderate]: {
       pinThread: () => pinThread(made.started.id, true),
       lockThread: () => lockThread(made.started.id, true),
       restorePost: () => restorePost(made.started.id, made.removed.id),
@@ -97,7 +97,7 @@ test("authorize", () => {
   });
 
   for (const refusedAction of ACTIONS) {
-    test(`a hook that refuses ${DiscussAction[refusedAction]} refuses exactly its functions`, () => {
+    test(`a hook that refuses ${CommunityDiscussAction[refusedAction]} refuses exactly its functions`, () => {
       setUp();
 
       const made = rows();
@@ -237,7 +237,7 @@ test("authorize", () => {
 
     const made = rows();
 
-    setUp(null, { authorize: (action, about) => action === DiscussAction.Read && about.userId === null });
+    setUp(null, { authorize: (action, about) => action === CommunityDiscussAction.Read && about.userId === null });
 
     equal(discussionsLoad(request(), RESPONSE).signedIn, false);
     equal(threadLoad(request({ id: made.started.id }), RESPONSE).canPost, false);
@@ -257,7 +257,7 @@ test("authorize", () => {
 
     setUp(null, {
       authorize: (action) => {
-        if (action !== DiscussAction.Read) {
+        if (action !== CommunityDiscussAction.Read) {
           throw new AuthError("sign in");
         }
 
@@ -273,7 +273,7 @@ test("authorize", () => {
   });
 
   test("the hook is given the action, the current user and what the action is about", () => {
-    const asked: { action: DiscussAction; about: DiscussRequest }[] = [];
+    const asked: { action: CommunityDiscussAction; about: DiscussRequest }[] = [];
 
     setUp(BEN, {
       authorize: (action, about) => {
@@ -288,7 +288,7 @@ test("authorize", () => {
     asked.length = 0;
     postReply({ threadId: made.started.id, parentReplyId: made.answer.id, body: "Buy my course" });
 
-    equal(asked[0].action, DiscussAction.Post);
+    equal(asked[0].action, CommunityDiscussAction.Post);
     equal(asked[0].about, {
       operation: "postReply",
       threadId: made.started.id,
@@ -312,7 +312,7 @@ test("authorize", () => {
   test("a hook can refuse by what is posted, which is where a spam check goes", () => {
     setUp(BEN, {
       authorize: (action, about) => {
-        if (action === DiscussAction.Post && (about.body ?? "").includes("casino")) {
+        if (action === CommunityDiscussAction.Post && (about.body ?? "").includes("casino")) {
           throw new ForbiddenError("That looks like spam.");
         }
 
@@ -336,11 +336,11 @@ test("authorize", () => {
     const before = counts();
     const calls = guarded(made);
 
-    for (const name of Object.keys(calls[DiscussAction.Read])) {
-      calls[DiscussAction.Read][name]();
+    for (const name of Object.keys(calls[CommunityDiscussAction.Read])) {
+      calls[CommunityDiscussAction.Read][name]();
     }
 
-    for (const action of [DiscussAction.Post, DiscussAction.Moderate]) {
+    for (const action of [CommunityDiscussAction.Post, CommunityDiscussAction.Moderate]) {
       for (const name of Object.keys(calls[action])) {
         if (name === "new thread load") {
           continue;

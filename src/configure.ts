@@ -1,5 +1,13 @@
 import { AuthError, ForbiddenError } from "@elements/app";
-import { DiscussAction, DiscussRequest, DiscussUser, Reference, ReferenceSource, Reply, Thread } from "./models";
+import {
+  CommunityDiscussAction,
+  DiscussRequest,
+  DiscussUser,
+  Reference,
+  ReferenceSource,
+  Reply,
+  Thread,
+} from "./models";
 
 /**
  * Plain values from the app's config.jsoc, passed as `config.communityDiscuss`.
@@ -35,11 +43,11 @@ export interface DiscussHooks {
    * first with the action and what the action is about. With no `authorize`
    * passed, they refuse. The package allows nothing on its own: a visitor
    * who is not signed in reads only when this hook returns `true` for
-   * `DiscussAction.Read` with a null `userId`. A hook may throw an
+   * `CommunityDiscussAction.Read` with a null `userId`. A hook may throw an
    * `AuthError` to send a visitor to sign in. A rate limit or a spam check
    * goes here.
    */
-  authorize?: (action: DiscussAction, about: DiscussRequest) => boolean | Promise<boolean>;
+  authorize?: (action: CommunityDiscussAction, about: DiscussRequest) => boolean | Promise<boolean>;
 
   /** The id of the current user. Null, or no hook, is a visitor who is not signed in. */
   currentUserId?: () => string | null | Promise<string | null>;
@@ -59,8 +67,9 @@ export interface DiscussHooks {
 
   /**
    * A reply was added. followerUserIds is the people who follow the thread,
-   * without the reply's author. An app sends its notification email here.
-   * Called inside the transaction that adds the reply.
+   * without the reply's author. An app sends its notification email here,
+   * with the data `replyNotificationData(reply, thread)` returns. Called
+   * inside the transaction that adds the reply.
    */
   onReplied?: (reply: Reply, thread: Thread, followerUserIds: string[]) => unknown;
 
@@ -112,27 +121,22 @@ export function discussHooks(): DiscussHooks {
 }
 
 /**
- * Returns the value of a hook that may be async. The build awaits this
- * call, so the functions that call hooks are written like the rest of the
- * package, without `await`.
- *
- * @redirect to=settleAsync
- */
-export function settle<T>(value: T | Promise<T>): T {
-  return value as T;
-}
-
-export async function settleAsync<T>(value: T | Promise<T>): Promise<T> {
-  return await value;
-}
-
-/**
  * The id of the current user from the app's hook, or null with no hook.
  *
  * @server
+ * @redirect to=currentUserAsync
  */
 export function currentUser(): string | null {
-  return hooks.currentUserId ? settle(hooks.currentUserId()) ?? null : null;
+  throw new Error("@elements/community-discuss: currentUser() is called through currentUserAsync().");
+}
+
+/** @server */
+export async function currentUserAsync(): Promise<string | null> {
+  if (!hooks.currentUserId) {
+    return null;
+  }
+
+  return (await hooks.currentUserId()) ?? null;
 }
 
 /**
@@ -144,18 +148,27 @@ export function currentUser(): string | null {
  * Returns the current user's id.
  *
  * @server
+ * @redirect to=authorizeAsync
  */
-export function authorize(action: DiscussAction, about: Omit<DiscussRequest, "userId">): string | null {
+export function authorize(action: CommunityDiscussAction, about: Omit<DiscussRequest, "userId">): string | null {
+  throw new Error("@elements/community-discuss: authorize() is called through authorizeAsync().");
+}
+
+/** @server */
+export async function authorizeAsync(
+  action: CommunityDiscussAction,
+  about: Omit<DiscussRequest, "userId">,
+): Promise<string | null> {
   if (!hooks.authorize) {
     throw new ForbiddenError(
       "@elements/community-discuss: pass an authorize function to communityDiscuss.configure() to allow access.",
     );
   }
 
-  const userId = currentUser();
+  const userId = await currentUserAsync();
 
-  if (settle(hooks.authorize(action, { ...about, userId })) !== true) {
-    throw new ForbiddenError("You are not allowed to do that.");
+  if ((await hooks.authorize(action, { ...about, userId })) !== true) {
+    throw new ForbiddenError();
   }
 
   return userId;
@@ -168,10 +181,19 @@ export function authorize(action: DiscussAction, about: Omit<DiscussRequest, "us
  * the hook throws for a visitor, are both no.
  *
  * @server
+ * @redirect to=allowedAsync
  */
-export function allowed(action: DiscussAction, about: Omit<DiscussRequest, "userId">): boolean {
+export function allowed(action: CommunityDiscussAction, about: Omit<DiscussRequest, "userId">): boolean {
+  throw new Error("@elements/community-discuss: allowed() is called through allowedAsync().");
+}
+
+/** @server */
+export async function allowedAsync(
+  action: CommunityDiscussAction,
+  about: Omit<DiscussRequest, "userId">,
+): Promise<boolean> {
   try {
-    authorize(action, about);
+    await authorizeAsync(action, about);
 
     return true;
   } catch (err) {
@@ -184,17 +206,108 @@ export function allowed(action: DiscussAction, about: Omit<DiscussRequest, "user
 }
 
 /**
- * The current user's id after the Post action was authorized. A visitor who
- * is not signed in cannot post, whatever the hook answered.
+ * The current user's id after the action was authorized. A visitor who is
+ * not signed in cannot post, whatever the hook answered.
  *
  * @server
  */
-export function authorizePoster(action: DiscussAction, about: Omit<DiscussRequest, "userId">): string {
+export function authorizePoster(action: CommunityDiscussAction, about: Omit<DiscussRequest, "userId">): string {
   const userId = authorize(action, about);
 
   if (userId === null) {
-    throw new ForbiddenError("Sign in to take part.");
+    throw new ForbiddenError();
   }
 
   return userId;
+}
+
+/**
+ * How the app's `user` hook shows a person, or null with no hook and for an
+ * id the hook does not know.
+ *
+ * @server
+ * @redirect to=userOfAsync
+ */
+export function userOf(userId: string): DiscussUser | null {
+  throw new Error("@elements/community-discuss: userOf() is called through userOfAsync().");
+}
+
+/** @server */
+export async function userOfAsync(userId: string): Promise<DiscussUser | null> {
+  if (!hooks.user) {
+    return null;
+  }
+
+  return (await hooks.user(userId)) ?? null;
+}
+
+/**
+ * What a text refers to, from the app's `references` hook. With no hook
+ * there are none.
+ *
+ * @server
+ * @redirect to=findReferencesAsync
+ */
+export function findReferences(text: string): Reference[] {
+  throw new Error("@elements/community-discuss: findReferences() is called through findReferencesAsync().");
+}
+
+/** @server */
+export async function findReferencesAsync(text: string): Promise<Reference[]> {
+  if (!hooks.references) {
+    return [];
+  }
+
+  return (await hooks.references(text)) ?? [];
+}
+
+/**
+ * Calls the app's `onThreadCreated` hook, when one was passed.
+ *
+ * @server
+ * @redirect to=reportThreadCreatedAsync
+ */
+export function reportThreadCreated(thread: Thread): void {
+  throw new Error("@elements/community-discuss: reportThreadCreated() is called through reportThreadCreatedAsync().");
+}
+
+/** @server */
+export async function reportThreadCreatedAsync(thread: Thread): Promise<void> {
+  if (hooks.onThreadCreated) {
+    await hooks.onThreadCreated(thread);
+  }
+}
+
+/**
+ * Calls the app's `onReplied` hook, when one was passed.
+ *
+ * @server
+ * @redirect to=reportRepliedAsync
+ */
+export function reportReplied(reply: Reply, thread: Thread, followerUserIds: string[]): void {
+  throw new Error("@elements/community-discuss: reportReplied() is called through reportRepliedAsync().");
+}
+
+/** @server */
+export async function reportRepliedAsync(reply: Reply, thread: Thread, followerUserIds: string[]): Promise<void> {
+  if (hooks.onReplied) {
+    await hooks.onReplied(reply, thread, followerUserIds);
+  }
+}
+
+/**
+ * Calls the app's `onReferenced` hook, when one was passed.
+ *
+ * @server
+ * @redirect to=reportReferencedAsync
+ */
+export function reportReferenced(reference: Reference, from: ReferenceSource): void {
+  throw new Error("@elements/community-discuss: reportReferenced() is called through reportReferencedAsync().");
+}
+
+/** @server */
+export async function reportReferencedAsync(reference: Reference, from: ReferenceSource): Promise<void> {
+  if (hooks.onReferenced) {
+    await hooks.onReferenced(reference, from);
+  }
 }

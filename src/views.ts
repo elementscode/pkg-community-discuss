@@ -1,4 +1,4 @@
-import { discussHooks, discussOptions, settle } from "./configure";
+import { discussOptions, findReferences, userOf } from "./configure";
 import { Paging, Person, Post, Reference, Reply, Thread, ThreadListItem, ThreadSummary, ago, linkReferences, safeReferenceUrl } from "./models";
 import { reactionCounts } from "./reactions";
 import { listReplies } from "./threads";
@@ -17,7 +17,6 @@ import { listReplies } from "./threads";
  * @server
  */
 export function people(userIds: (string | null)[]): Map<string, Person> {
-  const hooks = discussHooks();
   const found = new Map<string, Person>();
 
   for (const userId of userIds) {
@@ -25,7 +24,7 @@ export function people(userIds: (string | null)[]): Map<string, Person> {
       continue;
     }
 
-    const user = hooks.user ? settle(hooks.user(userId)) : null;
+    const user = userOf(userId);
 
     found.set(userId, {
       userId,
@@ -81,13 +80,7 @@ export function threadListItems(summaries: ThreadSummary[]): ThreadListItem[] {
  * @server
  */
 export function referencesOf(body: string): Reference[] {
-  const hooks = discussHooks();
-
-  if (!hooks.references) {
-    return [];
-  }
-
-  const found = settle(hooks.references(body)) ?? [];
+  const found = findReferences(body);
 
   // A reference is shown as a link, so one whose address could run script
   // is dropped here and its token stays plain text.

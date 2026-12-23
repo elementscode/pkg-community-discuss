@@ -1,7 +1,7 @@
 import { Request, Response, db } from "@elements/app";
 import { recordCategory } from "./categories";
 import { DiscussHooks, DiscussOptions, configure } from "./configure";
-import { Category, DiscussAction, DiscussUser, Reply, Thread } from "./models";
+import { Category, CommunityDiscussAction, DiscussUser, Reply, Thread } from "./models";
 import { recordReply, recordThread } from "./threads";
 
 /* Invented people for the tests. The ids are fixed so a test can name them. */
@@ -47,7 +47,7 @@ export function setUp(userId: string | null = ADA, fns: DiscussHooks = {}, opts:
 export function community(userId: string | null, fns: DiscussHooks = {}): void {
   setUp(userId, {
     authorize: (action, about) => {
-      if (action === DiscussAction.Read) {
+      if (action === CommunityDiscussAction.Read) {
         return true;
       }
 
@@ -55,14 +55,14 @@ export function community(userId: string | null, fns: DiscussHooks = {}): void {
         return false;
       }
 
-      return action === DiscussAction.Post || about.userId === MOD;
+      return action === CommunityDiscussAction.Post || about.userId === MOD;
     },
     ...fns,
   });
 }
 
 /** Configures the package with a hook that allows only the actions named. */
-export function allowOnly(actions: DiscussAction[], userId: string | null = ADA): void {
+export function allowOnly(actions: CommunityDiscussAction[], userId: string | null = ADA): void {
   setUp(userId, {
     authorize: (action) => actions.includes(action),
   });

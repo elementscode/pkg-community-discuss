@@ -2,7 +2,7 @@ import { ForbiddenError, NotFoundError } from "@elements/app";
 import { deleteCategory, findCategory, recordCategory } from "./categories";
 import { allowed, authorize, authorizePoster, discussOptions } from "./configure";
 import { announceChange } from "./live";
-import { Category, DiscussAction, NewCategory, Post, ReactionKind, REACTION_KINDS, Thread } from "./models";
+import { Category, CommunityDiscussAction, NewCategory, Post, ReactionKind, REACTION_KINDS, Thread } from "./models";
 import { toggleReaction } from "./reactions";
 import {
   findReply,
@@ -78,7 +78,7 @@ export function threadState(thread: Thread, viewerUserId: string | null, canMode
 function changed(threadId: string, viewerUserId: string | null): ThreadState {
   announceChange(threadId);
 
-  return threadState(findThread(threadId), viewerUserId, allowed(DiscussAction.Moderate, { operation: "moderate", threadId }));
+  return threadState(findThread(threadId), viewerUserId, allowed(CommunityDiscussAction.Moderate, { operation: "moderate", threadId }));
 }
 
 /**
@@ -88,9 +88,9 @@ function changed(threadId: string, viewerUserId: string | null): ThreadState {
  * @rpc
  */
 export function refreshThread(threadId: string): ThreadState {
-  const userId = authorize(DiscussAction.Read, { operation: "refreshThread", threadId });
+  const userId = authorize(CommunityDiscussAction.Read, { operation: "refreshThread", threadId });
 
-  return threadState(findThread(threadId), userId, allowed(DiscussAction.Moderate, { operation: "moderate", threadId }));
+  return threadState(findThread(threadId), userId, allowed(CommunityDiscussAction.Moderate, { operation: "moderate", threadId }));
 }
 
 /**
@@ -99,7 +99,7 @@ export function refreshThread(threadId: string): ThreadState {
  * @rpc
  */
 export function createThread(input: { categoryId: string; title: string; body: string }): string {
-  const userId = authorizePoster(DiscussAction.Post, {
+  const userId = authorizePoster(CommunityDiscussAction.Post, {
     operation: "createThread",
     categoryId: input.categoryId,
     title: input.title,
@@ -123,7 +123,7 @@ export function createThread(input: { categoryId: string; title: string; body: s
  * @rpc
  */
 export function postReply(input: { threadId: string; parentReplyId: string | null; body: string }): ThreadState {
-  const userId = authorizePoster(DiscussAction.Post, {
+  const userId = authorizePoster(CommunityDiscussAction.Post, {
     operation: "postReply",
     threadId: input.threadId,
     replyId: input.parentReplyId ?? undefined,
@@ -132,7 +132,7 @@ export function postReply(input: { threadId: string; parentReplyId: string | nul
 
   const thread = findThread(input.threadId);
 
-  if (thread.locked && !allowed(DiscussAction.Moderate, { operation: "moderate", threadId: thread.id })) {
+  if (thread.locked && !allowed(CommunityDiscussAction.Moderate, { operation: "moderate", threadId: thread.id })) {
     throw new ForbiddenError("This thread is locked.");
   }
 
@@ -148,7 +148,7 @@ export function postReply(input: { threadId: string; parentReplyId: string | nul
 
 /* Throws unless the current person wrote the post or is a moderator. */
 function checkOwnOrModerator(authorUserId: string, userId: string, threadId: string): void {
-  if (authorUserId !== userId && !allowed(DiscussAction.Moderate, { operation: "moderate", threadId })) {
+  if (authorUserId !== userId && !allowed(CommunityDiscussAction.Moderate, { operation: "moderate", threadId })) {
     throw new ForbiddenError("Only its author or a moderator can change this post.");
   }
 }
@@ -159,7 +159,7 @@ function checkOwnOrModerator(authorUserId: string, userId: string, threadId: str
  * @rpc
  */
 export function editThread(threadId: string, change: { title: string; body: string }): ThreadState {
-  const userId = authorizePoster(DiscussAction.Post, {
+  const userId = authorizePoster(CommunityDiscussAction.Post, {
     operation: "editThread",
     threadId,
     title: change.title,
@@ -180,7 +180,7 @@ export function editThread(threadId: string, change: { title: string; body: stri
  * @rpc
  */
 export function editReply(replyId: string, body: string): ThreadState {
-  const userId = authorizePoster(DiscussAction.Post, { operation: "editReply", replyId, body });
+  const userId = authorizePoster(CommunityDiscussAction.Post, { operation: "editReply", replyId, body });
   const reply = findReply(replyId);
 
   checkOwnOrModerator(reply.authorUserId, userId, reply.threadId);
@@ -196,7 +196,7 @@ export function editReply(replyId: string, body: string): ThreadState {
  * @rpc
  */
 export function removePost(threadId: string, replyId: string | null, reason: string | null): ThreadState {
-  const userId = authorizePoster(DiscussAction.Post, { operation: "removePost", threadId, replyId: replyId ?? undefined });
+  const userId = authorizePoster(CommunityDiscussAction.Post, { operation: "removePost", threadId, replyId: replyId ?? undefined });
   const thread = findThread(threadId);
 
   if (replyId === null) {
@@ -222,7 +222,7 @@ export function removePost(threadId: string, replyId: string | null, reason: str
  * @rpc
  */
 export function restorePost(threadId: string, replyId: string | null): ThreadState {
-  const userId = authorizePoster(DiscussAction.Moderate, { operation: "restorePost", threadId, replyId: replyId ?? undefined });
+  const userId = authorizePoster(CommunityDiscussAction.Moderate, { operation: "restorePost", threadId, replyId: replyId ?? undefined });
   const thread = findThread(threadId);
 
   if (replyId === null) {
@@ -246,7 +246,7 @@ export function restorePost(threadId: string, replyId: string | null): ThreadSta
  * @rpc
  */
 export function pinThread(threadId: string, pinned: boolean): ThreadState {
-  const userId = authorizePoster(DiscussAction.Moderate, { operation: "pinThread", threadId });
+  const userId = authorizePoster(CommunityDiscussAction.Moderate, { operation: "pinThread", threadId });
 
   setPinned(threadId, pinned);
 
@@ -259,7 +259,7 @@ export function pinThread(threadId: string, pinned: boolean): ThreadState {
  * @rpc
  */
 export function lockThread(threadId: string, locked: boolean): ThreadState {
-  const userId = authorizePoster(DiscussAction.Moderate, { operation: "lockThread", threadId });
+  const userId = authorizePoster(CommunityDiscussAction.Moderate, { operation: "lockThread", threadId });
 
   setLocked(threadId, locked);
 
@@ -273,7 +273,7 @@ export function lockThread(threadId: string, locked: boolean): ThreadState {
  * @rpc
  */
 export function react(threadId: string, replyId: string | null, kind: ReactionKind): ThreadState {
-  const userId = authorizePoster(DiscussAction.Post, { operation: "react", threadId, replyId: replyId ?? undefined });
+  const userId = authorizePoster(CommunityDiscussAction.Post, { operation: "react", threadId, replyId: replyId ?? undefined });
 
   if (!REACTION_KINDS.includes(kind)) {
     throw new NotFoundError("No reaction has that name.");
@@ -291,7 +291,7 @@ export function react(threadId: string, replyId: string | null, kind: ReactionKi
  * @rpc
  */
 export function followThread(threadId: string, following: boolean): boolean {
-  const userId = authorizePoster(DiscussAction.Post, { operation: "followThread", threadId });
+  const userId = authorizePoster(CommunityDiscussAction.Post, { operation: "followThread", threadId });
   const thread = findThread(threadId);
 
   if (following) {
@@ -309,7 +309,7 @@ export function followThread(threadId: string, following: boolean): boolean {
  * @rpc
  */
 export function saveCategory(input: NewCategory): Category {
-  authorizePoster(DiscussAction.Moderate, { operation: "saveCategory", categoryId: input.id });
+  authorizePoster(CommunityDiscussAction.Moderate, { operation: "saveCategory", categoryId: input.id });
 
   return recordCategory(input);
 }
@@ -320,6 +320,6 @@ export function saveCategory(input: NewCategory): Category {
  * @rpc
  */
 export function removeCategory(categoryId: string): void {
-  authorizePoster(DiscussAction.Moderate, { operation: "removeCategory", categoryId });
+  authorizePoster(CommunityDiscussAction.Moderate, { operation: "removeCategory", categoryId });
   deleteCategory(categoryId);
 }

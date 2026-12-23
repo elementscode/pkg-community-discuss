@@ -1,7 +1,7 @@
 import { Request, Response, redirect } from "@elements/app";
 import { listCategories } from "../../categories";
 import { authorize, currentUser, discussOptions } from "../../configure";
-import { DiscussAction } from "../../models";
+import { CommunityDiscussAction } from "../../models";
 
 /** A category the new thread form offers. */
 export interface CategoryChoice {
@@ -33,7 +33,7 @@ export default function load(req: Request, res: Response): NewThreadData {
     redirect(`${options.signInPath}?next=${encodeURIComponent(`${options.path}/new`)}`);
   }
 
-  authorize(DiscussAction.Post, { operation: "new thread page" });
+  authorize(CommunityDiscussAction.Post, { operation: "new thread page" });
 
   const categories = listCategories();
   const asked = String(req.query?.category ?? "");

@@ -1,5 +1,5 @@
 /** What a person can do in the discussions. The app's authorize hook is given one. */
-export enum DiscussAction {
+export enum CommunityDiscussAction {
   /** Open the discussions, category, thread and search pages. */
   Read,
 

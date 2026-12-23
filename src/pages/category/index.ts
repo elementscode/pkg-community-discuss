@@ -1,7 +1,7 @@
 import { Request, Response } from "@elements/app";
 import { findCategoryBySlug, listCategories } from "../../categories";
 import { allowed, authorize, discussOptions } from "../../configure";
-import { DiscussAction, Paging, ThreadListItem } from "../../models";
+import { CommunityDiscussAction, Paging, ThreadListItem } from "../../models";
 import { countThreads, listThreads } from "../../threads";
 import { pageOf, paging, threadListItems } from "../../views";
 
@@ -36,10 +36,10 @@ export interface CategoryData {
  * @server
  */
 export default function load(req: Request, res: Response): CategoryData {
-  const userId = authorize(DiscussAction.Read, { operation: "category page" });
+  const userId = authorize(CommunityDiscussAction.Read, { operation: "category page" });
   const options = discussOptions();
   const category = findCategoryBySlug(String(req.params?.slug ?? ""));
-  const canModerate = allowed(DiscussAction.Moderate, { operation: "moderate", categoryId: category.id });
+  const canModerate = allowed(CommunityDiscussAction.Moderate, { operation: "moderate", categoryId: category.id });
   const filter = { categoryId: category.id, includeRemoved: canModerate };
   const here = `${options.path}/c/${category.slug}`;
   const pages = paging(pageOf(req.query?.page), countThreads(filter), options.pageSize, (page) => {
@@ -57,7 +57,7 @@ export default function load(req: Request, res: Response): CategoryData {
     }),
     threads: threadListItems(listThreads({ ...filter, page: pages.page })),
     paging: pages,
-    canPost: userId !== null && allowed(DiscussAction.Post, { operation: "createThread", categoryId: category.id }),
+    canPost: userId !== null && allowed(CommunityDiscussAction.Post, { operation: "createThread", categoryId: category.id }),
     canModerate,
     signedIn: userId !== null,
     signInHref: `${options.signInPath}?next=${encodeURIComponent(here)}`,

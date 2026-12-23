@@ -1,7 +1,7 @@
 import { Listener, Request, Response } from "@elements/app";
 import { allowed, authorize, discussOptions } from "../../configure";
 import { ThreadChange, threadChanges } from "../../live";
-import { DiscussAction, Person } from "../../models";
+import { CommunityDiscussAction, Person } from "../../models";
 import { ThreadState, threadState } from "../../rpc";
 import { findThread } from "../../threads";
 import { people } from "../../views";
@@ -37,21 +37,21 @@ export interface ThreadData {
  */
 export default function load(req: Request, res: Response): ThreadData {
   const id = String(req.params?.id ?? "");
-  const userId = authorize(DiscussAction.Read, { operation: "thread page", threadId: id });
+  const userId = authorize(CommunityDiscussAction.Read, { operation: "thread page", threadId: id });
   const options = discussOptions();
 
   // Listening starts before the posts are read, so a reply added between
   // the two is either in the posts or announced to the page.
   const changes = threadChanges.listen({ filter: (change) => change.threadId === id });
   const thread = findThread(id);
-  const canModerate = allowed(DiscussAction.Moderate, { operation: "moderate", threadId: thread.id });
+  const canModerate = allowed(CommunityDiscussAction.Moderate, { operation: "moderate", threadId: thread.id });
 
   return {
     title: thread.title,
     path: options.path,
     thread: threadState(thread, userId, canModerate),
     viewer: userId === null ? null : people([userId]).get(userId)!,
-    canPost: userId !== null && allowed(DiscussAction.Post, { operation: "postReply", threadId: thread.id }),
+    canPost: userId !== null && allowed(CommunityDiscussAction.Post, { operation: "postReply", threadId: thread.id }),
     canModerate,
     signInHref: `${options.signInPath}?next=${encodeURIComponent(`${options.path}/threads/${thread.id}`)}`,
     changes,
