@@ -144,7 +144,13 @@
   }
 
   .community-discuss-reaction.is-add {
+    gap: 0.125rem;
     padding: 0 0.4375rem;
+  }
+
+  .community-discuss-reaction.is-add span {
+    filter: grayscale(1);
+    opacity: 0.75;
   }
 
   .community-discuss-reaction.is-open {

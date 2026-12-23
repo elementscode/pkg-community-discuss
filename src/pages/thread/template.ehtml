@@ -248,7 +248,7 @@ function participants(thread: ThreadState): Post["author"][] {
       aria-label="Add a reaction"
       aria-expanded={ui.reacting === post.id ? "true" : "false"}
       onclick={() => ui.reacting = ui.reacting === post.id ? "" : post.id}
-    ><Icon name="heart" size={13} /></button>
+    ><Icon name="plus" size={11} /><span aria-hidden="true">{reactionEmoji(ReactionKind.ThumbsUp)}</span></button>
 
     <span e:if={ui.reacting === post.id} class="community-discuss-reaction-picker" role="group" aria-label="Reactions">
       <button

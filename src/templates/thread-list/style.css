@@ -123,4 +123,16 @@
     font-size: 0.8125rem;
     font-variant-numeric: tabular-nums;
   }
+
+  /* On a phone the line under a title wraps, so the dots between its parts
+     go and a wider gap separates them. */
+  @media (max-width: 640px) {
+    .community-discuss-row-sep {
+      display: none;
+    }
+
+    .community-discuss-row-meta {
+      column-gap: 0.75rem;
+    }
+  }
 }
