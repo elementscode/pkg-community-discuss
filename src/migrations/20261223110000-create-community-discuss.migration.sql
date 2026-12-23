@@ -19,6 +19,17 @@
 
 create schema if not exists communityDiscuss;
 
+-- Sets a row's updatedAt to now on every update.
+create or replace function communityDiscuss.touchUpdatedAt()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.updatedAt = now();
+  return new;
+end;
+$$;
+
 -- The reactions a person can leave on a thread or a reply.
 do $$
 begin
@@ -40,6 +51,7 @@ $$;
 create table if not exists communityDiscuss.categories (
   id uuid primary key default uuidGenerateV7(),
   createdAt timestamptz not null default now(),
+  updatedAt timestamptz not null default now(),
   name text not null,
 
   -- The category's name in a URL, such as "show-and-tell".
@@ -48,6 +60,10 @@ create table if not exists communityDiscuss.categories (
 
   -- Where the category is listed. Lower comes first.
   position integer not null default 0,
+
+  -- Set when a moderator archives the category. An archived category keeps
+  -- its threads and takes no new one. Null is a category in use.
+  archivedAt timestamptz,
 
   constraint categoriesNameGiven check (btrim(name) <> ''),
   constraint categoriesSlugForm check (slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'),
@@ -63,9 +79,14 @@ create unique index if not exists categoriesName
 create index if not exists categoriesPosition
   on communityDiscuss.categories (position, name);
 
+create or replace trigger categoriesTouchUpdatedAt
+  before update on communityDiscuss.categories
+  for each row execute function communityDiscuss.touchUpdatedAt();
+
 create table if not exists communityDiscuss.threads (
   id uuid primary key default uuidGenerateV7(),
   createdAt timestamptz not null default now(),
+  updatedAt timestamptz not null default now(),
   categoryId uuid not null references communityDiscuss.categories (id) on delete restrict,
 
   -- The person who wrote the thread, a row of the app's users.
@@ -126,9 +147,14 @@ create index if not exists threadsRemoved
 create index if not exists threadsSearch
   on communityDiscuss.threads using gin (searchVector);
 
+create or replace trigger threadsTouchUpdatedAt
+  before update on communityDiscuss.threads
+  for each row execute function communityDiscuss.touchUpdatedAt();
+
 create table if not exists communityDiscuss.replies (
   id uuid primary key default uuidGenerateV7(),
   createdAt timestamptz not null default now(),
+  updatedAt timestamptz not null default now(),
   threadId uuid not null references communityDiscuss.threads (id) on delete cascade,
 
   -- The top-level reply this one answers. Null is a reply to the thread.
@@ -183,6 +209,10 @@ create index if not exists repliesAuthor
 create index if not exists repliesSearch
   on communityDiscuss.replies using gin (searchVector);
 
+create or replace trigger repliesTouchUpdatedAt
+  before update on communityDiscuss.replies
+  for each row execute function communityDiscuss.touchUpdatedAt();
+
 -- Replies nest one level: the reply another one answers is itself a reply to
 -- the thread.
 create or replace function communityDiscuss.replyParentIsTopLevel()
@@ -211,6 +241,7 @@ create or replace trigger repliesOneLevel
 create table if not exists communityDiscuss.reactions (
   id uuid primary key default uuidGenerateV7(),
   createdAt timestamptz not null default now(),
+  updatedAt timestamptz not null default now(),
   threadId uuid not null references communityDiscuss.threads (id) on delete cascade,
 
   -- The reply reacted to. Null is a reaction to the thread itself.
@@ -243,12 +274,17 @@ create index if not exists reactionsReply
 create index if not exists reactionsUser
   on communityDiscuss.reactions (userId);
 
+create or replace trigger reactionsTouchUpdatedAt
+  before update on communityDiscuss.reactions
+  for each row execute function communityDiscuss.touchUpdatedAt();
+
 create table if not exists communityDiscuss.subscriptions (
   threadId uuid not null references communityDiscuss.threads (id) on delete cascade,
 
   -- The person following the thread, a row of the app's users.
   userId uuid not null,
   createdAt timestamptz not null default now(),
+  updatedAt timestamptz not null default now(),
 
   primary key (threadId, userId)
 );
@@ -256,9 +292,14 @@ create table if not exists communityDiscuss.subscriptions (
 create index if not exists subscriptionsUser
   on communityDiscuss.subscriptions (userId);
 
+create or replace trigger subscriptionsTouchUpdatedAt
+  before update on communityDiscuss.subscriptions
+  for each row execute function communityDiscuss.touchUpdatedAt();
+
 create table if not exists communityDiscuss.referenceNotices (
   id uuid primary key default uuidGenerateV7(),
   createdAt timestamptz not null default now(),
+  updatedAt timestamptz not null default now(),
   threadId uuid not null references communityDiscuss.threads (id) on delete cascade,
 
   -- The reply that holds the reference. Null is the thread's own body.
@@ -276,3 +317,7 @@ create unique index if not exists referenceNoticesOnce
 
 create index if not exists referenceNoticesReply
   on communityDiscuss.referenceNotices (replyId);
+
+create or replace trigger referenceNoticesTouchUpdatedAt
+  before update on communityDiscuss.referenceNotices
+  for each row execute function communityDiscuss.touchUpdatedAt();
