@@ -57,7 +57,7 @@ Call `configure` in the app's `setup/packages.ts`.
 
 ```ts setup/packages.ts
 import config from "#config";
-import { ForbiddenError, session } from "@elements/app";
+import { session } from "@elements/app";
 import * as discuss from "@elements/community-discuss";
 import * as identity from "@elements/identity";
 
@@ -68,19 +68,22 @@ function currentUserId(): string | null {
 discuss.configure(config.communityDiscuss, {
   currentUserId,
 
+  // Returns true to allow. Anything else refuses.
   authorize: (action, about) => {
     // Anybody reads, signed in or not.
     if (action === discuss.DiscussAction.Read) {
-      return;
+      return true;
     }
 
     if (about.userId === null) {
-      throw new ForbiddenError("Sign in to take part.");
+      return false;
     }
 
-    if (action === discuss.DiscussAction.Moderate && !identity.hasRole(about.userId, "moderator")) {
-      throw new ForbiddenError("Moderators only.");
+    if (action === discuss.DiscussAction.Moderate) {
+      return identity.hasRole(about.userId, "moderator");
     }
+
+    return true;
   },
 
   user: (userId) => {
@@ -117,7 +120,7 @@ Every hook may return a promise, and the package waits for it.
 
 ```ts
 interface DiscussHooks {
-  authorize?: (action: DiscussAction, about: DiscussRequest) => unknown;
+  authorize?: (action: DiscussAction, about: DiscussRequest) => boolean | Promise<boolean>;
   currentUserId?: () => string | null | Promise<string | null>;
   user?: (userId: string) => DiscussUser | null | undefined | Promise<DiscussUser | null | undefined>;
   onThreadCreated?: (thread: Thread) => unknown;
@@ -143,10 +146,14 @@ interface DiscussUser {
 }
 ```
 
-- `authorize` throws to refuse. With no `authorize` passed, every page and
-  every rpc function refuses.
+- `authorize` must return `true` to allow the action. `false`, no return
+  value, any other value and a thrown error all refuse, and so does a missing
+  hook. The package allows nothing on its own: a visitor who is not signed in
+  reads only because the app's hook returns `true` for `DiscussAction.Read`
+  when `about.userId` is null. The hook may throw an `AuthError` so the app
+  sends a visitor to sign in.
 - `currentUserId` returns null for a visitor who is not signed in. A visitor
-  never posts, even when `authorize` allows `Post`.
+  never posts, even when `authorize` returns `true` for `Post`.
 - `user` is the only thing the package knows about a person. An id the hook
   does not know is shown as "Member".
 - `onThreadCreated` and `onReplied` are called inside the transaction that
@@ -175,8 +182,14 @@ authorize: (action, about) => {
       throw new ForbiddenError("You are posting too fast. Try again in a minute.");
     }
   }
+
+  return mayTakePart(action, about.userId);
 },
 ```
+
+A thrown `ForbiddenError` refuses with the app's own message, which the page
+shows under the reply box. `mayTakePart` is the app's ordinary check, and it
+returns `true` to allow.
 
 ## Pages
 
@@ -332,7 +345,7 @@ interface Reference {
   url: string;      // "/issues/12" or an http or https URL
   title: string;
   state?: string;   // "Open", shown as a badge
-  variant?: "neutral" | "info" | "success" | "warning" | "danger";
+  variant?: "neutral" | "info" | "success" | "warning" | "danger" | "accent";
 }
 ```
 
@@ -347,14 +360,33 @@ post, when the post is added or when an edit adds the reference, inside the
 transaction that writes the post. `from` is `{ threadId, replyId, title, url,
 byUserId }`.
 
-These four lines connect the board to `@elements/community-issues`:
+These two hooks connect the board to `@elements/community-issues`. The
+`references` hook asks the issues package about each `#number` in the text,
+for the person who is looking, and `onReferenced` adds a "mentioned in" event
+to the issue's timeline:
 
 ```ts setup/packages.ts
-references: (text) => [...text.matchAll(/#(\d+)/g)]
-  .map((match) => issues.referenceFor(Number(match[1]), { userId: currentUserId(), staff: isStaff() }))
-  .filter((reference) => reference !== null),
-onReferenced: (reference, from) => issues.noteMention(Number(reference.token.slice(1)), from),
+references: (text) => {
+  const found: discuss.Reference[] = [];
+
+  for (const match of text.matchAll(/#(\d+)/g)) {
+    const reference = issues.referenceFor(Number(match[1]), viewer());
+
+    if (reference !== null) {
+      found.push(reference);
+    }
+  }
+
+  return found;
+},
+onReferenced: (reference, from) => {
+  issues.noteMention(Number(reference.token.slice(1)), from);
+},
 ```
+
+`viewer()` is the app's function that returns `{ userId, staff }` for the
+current session. The loop is a `for`, not a `map`, because `referenceFor`
+reads the database and the build waits for a call in a loop.
 
 ## What Is Not Included
 

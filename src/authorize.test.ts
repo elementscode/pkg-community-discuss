@@ -1,4 +1,4 @@
-import { ForbiddenError, NotFoundError, test, assert, equal, throws } from "@elements/app";
+import { AuthError, ForbiddenError, NotFoundError, test, assert, equal, throws } from "@elements/app";
 import { configure } from "./configure";
 import { DiscussAction, DiscussRequest, ReactionKind } from "./models";
 import categoryLoad from "./pages/category";
@@ -160,10 +160,128 @@ test("authorize", () => {
     equal(isFollowing(made.started.id, ADA), true);
   });
 
+  test("a hook that returns nothing is refused, and so is any value that is not true", () => {
+    setUp();
+
+    const made = rows();
+    const before = counts();
+    const answers: unknown[] = [undefined, null, 1, "true", {}, false];
+
+    for (const answer of answers) {
+      setUp(ADA, { authorize: (() => answer) as unknown as () => boolean });
+
+      for (const action of ACTIONS) {
+        const calls = guarded(made)[action];
+
+        for (const name of Object.keys(calls)) {
+          assert(throws(calls[name]) instanceof ForbiddenError, `${name} refuses a hook that returns ${String(answer)}`);
+        }
+      }
+    }
+
+    equal(counts(), before);
+  });
+
+  test("an async hook that returns true is allowed", () => {
+    setUp();
+
+    const made = rows();
+
+    setUp(ADA, {
+      authorize: async () => {
+        await new Promise((done) => setTimeout(done, 5));
+
+        return true;
+      },
+    });
+
+    for (const action of ACTIONS) {
+      const calls = guarded(made)[action];
+      const first = Object.keys(calls)[0];
+
+      calls[first]();
+    }
+
+    equal(postReply({ threadId: made.started.id, parentReplyId: null, body: "Allowed" }).replyCount, 2);
+    equal(discussionsLoad(request(), RESPONSE).canPost, true);
+    equal(discussionsLoad(request(), RESPONSE).canModerate, true);
+  });
+
+  test("an async hook that returns false is refused and nothing is written", () => {
+    setUp();
+
+    const made = rows();
+    const before = counts();
+
+    setUp(ADA, {
+      authorize: async () => {
+        await new Promise((done) => setTimeout(done, 5));
+
+        return false;
+      },
+    });
+
+    for (const action of ACTIONS) {
+      const calls = guarded(made)[action];
+
+      for (const name of Object.keys(calls)) {
+        assert(throws(calls[name]) instanceof ForbiddenError, `${name} is refused by the async hook`);
+      }
+    }
+
+    equal(counts(), before);
+  });
+
+  test("the package allows nothing on its own: a visitor reads only when the hook returns true for Read with no user", () => {
+    setUp();
+
+    const made = rows();
+
+    setUp(null, { authorize: (action, about) => action === DiscussAction.Read && about.userId === null });
+
+    equal(discussionsLoad(request(), RESPONSE).signedIn, false);
+    equal(threadLoad(request({ id: made.started.id }), RESPONSE).canPost, false);
+
+    setUp(null, { authorize: (action, about) => about.userId !== null });
+
+    assert(throws(() => discussionsLoad(request(), RESPONSE)) instanceof ForbiddenError);
+    assert(throws(() => threadLoad(request({ id: made.started.id }), RESPONSE)) instanceof ForbiddenError);
+    assert(throws(() => searchLoad(request({}, { q: "deploy" }), RESPONSE)) instanceof ForbiddenError);
+    assert(throws(() => refreshThread(made.started.id)) instanceof ForbiddenError);
+  });
+
+  test("an AuthError the hook throws passes through a page's own check and counts as no for a control", () => {
+    setUp();
+
+    const made = rows();
+
+    setUp(null, {
+      authorize: (action) => {
+        if (action !== DiscussAction.Read) {
+          throw new AuthError("sign in");
+        }
+
+        return true;
+      },
+    });
+
+    const data = threadLoad(request({ id: made.started.id }), RESPONSE);
+
+    equal(data.canPost, false);
+    equal(data.canModerate, false);
+    assert(throws(() => pinThread(made.started.id, true)) instanceof AuthError);
+  });
+
   test("the hook is given the action, the current user and what the action is about", () => {
     const asked: { action: DiscussAction; about: DiscussRequest }[] = [];
 
-    setUp(BEN, { authorize: (action, about) => { asked.push({ action, about }); } });
+    setUp(BEN, {
+      authorize: (action, about) => {
+        asked.push({ action, about });
+
+        return true;
+      },
+    });
 
     const made = rows();
 
@@ -197,6 +315,8 @@ test("authorize", () => {
         if (action === DiscussAction.Post && (about.body ?? "").includes("casino")) {
           throw new ForbiddenError("That looks like spam.");
         }
+
+        return true;
       },
     });
 

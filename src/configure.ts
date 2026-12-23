@@ -1,4 +1,4 @@
-import { ForbiddenError } from "@elements/app";
+import { AuthError, ForbiddenError } from "@elements/app";
 import { DiscussAction, DiscussRequest, DiscussUser, Reference, ReferenceSource, Reply, Thread } from "./models";
 
 /**
@@ -29,12 +29,17 @@ export interface DiscussOptions {
  */
 export interface DiscussHooks {
   /**
-   * Decides whether the current session may take an action. It throws to
-   * refuse. Every page's load function and every `@rpc` function calls it
+   * Decides whether the current session may take an action. It returns
+   * `true` to allow. Anything else refuses: `false`, no value, or a thrown
+   * error. Every page's load function and every `@rpc` function calls it
    * first with the action and what the action is about. With no `authorize`
-   * passed, they refuse. A rate limit or a spam check goes here.
+   * passed, they refuse. The package allows nothing on its own: a visitor
+   * who is not signed in reads only when this hook returns `true` for
+   * `DiscussAction.Read` with a null `userId`. A hook may throw an
+   * `AuthError` to send a visitor to sign in. A rate limit or a spam check
+   * goes here.
    */
-  authorize?: (action: DiscussAction, about: DiscussRequest) => unknown;
+  authorize?: (action: DiscussAction, about: DiscussRequest) => boolean | Promise<boolean>;
 
   /** The id of the current user. Null, or no hook, is a visitor who is not signed in. */
   currentUserId?: () => string | null | Promise<string | null>;
@@ -131,10 +136,12 @@ export function currentUser(): string | null {
 }
 
 /**
- * Throws unless the app's `authorize` hook allows the current session to
- * take the action. The hook's answer is waited for, so a hook that reads
- * the database refuses before anything is read or written. Returns the
- * current user's id.
+ * Throws unless the app's `authorize` hook returns `true` for the action.
+ * The hook's answer is waited for, so a hook that reads the database
+ * refuses before anything is read or written. No hook, `false`, no value
+ * and any other value all refuse. An error the hook throws, such as an
+ * `AuthError` that sends a visitor to sign in, is thrown on unchanged.
+ * Returns the current user's id.
  *
  * @server
  */
@@ -147,15 +154,18 @@ export function authorize(action: DiscussAction, about: Omit<DiscussRequest, "us
 
   const userId = currentUser();
 
-  settle(hooks.authorize(action, { ...about, userId }));
+  if (settle(hooks.authorize(action, { ...about, userId })) !== true) {
+    throw new ForbiddenError("You are not allowed to do that.");
+  }
 
   return userId;
 }
 
 /**
- * Whether the app's `authorize` hook allows the action. A page asks it to
- * decide what to show, such as the reply box, after its own action was
- * authorized.
+ * Whether the app's `authorize` hook returns `true` for the action. A page
+ * asks it to decide what to show, such as the reply box, after its own
+ * action was authorized. Only `true` is yes: a refusal, and an `AuthError`
+ * the hook throws for a visitor, are both no.
  *
  * @server
  */
@@ -165,7 +175,7 @@ export function allowed(action: DiscussAction, about: Omit<DiscussRequest, "user
 
     return true;
   } catch (err) {
-    if (err instanceof ForbiddenError) {
+    if (err instanceof ForbiddenError || err instanceof AuthError) {
       return false;
     }
 

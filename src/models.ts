@@ -223,7 +223,7 @@ export interface Person {
 }
 
 /** The color of a reference's state. They are the variants of the `@elements/ui` Badge. */
-export type ReferenceVariant = "neutral" | "info" | "success" | "warning" | "danger";
+export type ReferenceVariant = "neutral" | "info" | "success" | "warning" | "danger" | "accent";
 
 /**
  * Something a post refers to by a token, such as issue #12. The app's

@@ -1,4 +1,4 @@
-import { ForbiddenError, Request, Response, db } from "@elements/app";
+import { Request, Response, db } from "@elements/app";
 import { recordCategory } from "./categories";
 import { DiscussHooks, DiscussOptions, configure } from "./configure";
 import { Category, DiscussAction, DiscussUser, Reply, Thread } from "./models";
@@ -33,7 +33,7 @@ export function request(params: Record<string, string> = {}, query: Record<strin
  */
 export function setUp(userId: string | null = ADA, fns: DiscussHooks = {}, opts: DiscussOptions = {}): void {
   configure({ path: "/d", signInPath: "/in", ...opts }, {
-    authorize: () => {},
+    authorize: () => true,
     currentUserId: () => userId,
     user: (id) => USERS[id] ?? null,
     ...fns,
@@ -48,16 +48,14 @@ export function community(userId: string | null, fns: DiscussHooks = {}): void {
   setUp(userId, {
     authorize: (action, about) => {
       if (action === DiscussAction.Read) {
-        return;
+        return true;
       }
 
       if (about.userId === null) {
-        throw new ForbiddenError("Sign in to take part.");
+        return false;
       }
 
-      if (action === DiscussAction.Moderate && about.userId !== MOD) {
-        throw new ForbiddenError("Moderators only.");
-      }
+      return action === DiscussAction.Post || about.userId === MOD;
     },
     ...fns,
   });
@@ -66,11 +64,7 @@ export function community(userId: string | null, fns: DiscussHooks = {}): void {
 /** Configures the package with a hook that allows only the actions named. */
 export function allowOnly(actions: DiscussAction[], userId: string | null = ADA): void {
   setUp(userId, {
-    authorize: (action) => {
-      if (!actions.includes(action)) {
-        throw new ForbiddenError(`refused ${DiscussAction[action]}`);
-      }
-    },
+    authorize: (action) => actions.includes(action),
   });
 }
 
