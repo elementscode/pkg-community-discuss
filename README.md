@@ -10,7 +10,12 @@ person wrote and rendered by the Markdown renderer of `@elements/ui`, which
 lets HTML through only from a list of safe tags and attributes, so a post
 cannot run script in the page of the person who reads it.
 
-## Install
+## Integration
+
+Each example below is copied from the SaaS reference app, which builds with
+this package. Names that start with `#app/` are that app's own files.
+
+### Install
 
 ```bash Terminal
 elements install @elements/community-discuss
@@ -18,6 +23,360 @@ elements install @elements/community-discuss
 
 The build applies the package's one migration, which creates the
 `communityDiscuss` schema.
+
+### Config
+
+```jsoc config.jsoc
+communityDiscuss: {
+  path: "/community",
+  signInPath: "/account/sign-in",
+  siteUrl: env("APP_URL", "http://localhost:4000"),
+},
+```
+
+`siteUrl` starts the links in the reply notification email. Development runs
+on the second argument of `env()`, the local address of the app. Production
+needs `APP_URL` set to the site's public address with no slash at its end,
+such as `https://example.com`. No key is a secret. `path` is where the app
+routes the pages and `signInPath` is the app's sign-in page. `pageSize` is
+left out and is 25.
+
+### Setup
+
+```ts setup/packages.ts
+import config from "#config";
+import * as auth from "@elements/auth";
+import * as communityDiscuss from "@elements/community-discuss";
+import { SendReplyNotificationJob } from "#app/jobs/send-reply-notification";
+import { issueReferences, noteIssueMention } from "#app/shared/community";
+import { authorizeCommunityDiscuss } from "#app/shared/guard";
+import { mailIsOn } from "#app/shared/mail";
+import { personOf } from "#app/shared/users";
+
+/* The id of the signed-in user, or null for nobody. Several packages ask. */
+function currentUserId(): string | null {
+  return auth.currentUser()?.id ?? null;
+}
+
+// The discussions, at /community. A post that says #12 shows issue 12 of
+// the support tracker, and the issue's timeline says which thread mentioned
+// it. A reply schedules one email for each person who follows the thread,
+// inside the reply's transaction.
+//
+// onThreadCreated is not passed: nobody is told about a new thread.
+communityDiscuss.configure(config.communityDiscuss, {
+  authorize: authorizeCommunityDiscuss,
+  currentUserId,
+  user: personOf,
+  references: issueReferences,
+  onReferenced: noteIssueMention,
+  onReplied: (reply, thread, followerUserIds) => {
+    if (!mailIsOn()) {
+      return;
+    }
+
+    const data = communityDiscuss.replyNotificationData(reply, thread);
+
+    for (const userId of followerUserIds) {
+      new SendReplyNotificationJob({ userId, replyId: reply.id, data }).schedule();
+    }
+  },
+});
+```
+
+`mailIsOn` is the app's own switch. It returns `false` only while the app
+writes its demo data, so the demo's replies send no email.
+
+The `authorize` hook returns `true` to allow an action. The SaaS app keeps
+one row for each action. Anyone reads, a signed-in person posts, and the
+people with the `employee` role moderate:
+
+```ts app/shared/guard.ts
+import { CommunityDiscussAction } from "@elements/community-discuss/models";
+import * as auth from "@elements/auth";
+import { hasEveryRole } from "@elements/auth/models";
+import { EMPLOYEE } from "./access";
+
+const ANYONE = "anyone";
+const SIGNED_IN = "signed in";
+
+type Who = typeof ANYONE | typeof SIGNED_IN | string[];
+
+const COMMUNITY_DISCUSS: Record<CommunityDiscussAction, Who> = {
+  [CommunityDiscussAction.Read]: ANYONE,
+  [CommunityDiscussAction.Post]: SIGNED_IN,
+  [CommunityDiscussAction.Moderate]: EMPLOYEE,
+};
+
+/* True when the current session is one of the people an action is open to. */
+function isOpenTo(who: Who): boolean {
+  if (who === ANYONE) {
+    return true;
+  }
+
+  const user = auth.currentUser();
+
+  if (!user) {
+    return false;
+  }
+
+  return who === SIGNED_IN || hasEveryRole(user.roles, who);
+}
+
+/** @server */
+export function authorizeCommunityDiscuss(action: CommunityDiscussAction): boolean {
+  return isOpenTo(COMMUNITY_DISCUSS[action]);
+}
+```
+
+`EMPLOYEE` is `["employee"]`, exported from the app's `app/shared/access.ts`.
+
+The `user` hook returns how a person is shown. `isStaff` is the app's own
+function that is true for a user with the `employee` role:
+
+```ts app/shared/users.ts
+import * as auth from "@elements/auth";
+import { isStaff } from "./routes";
+
+export interface Person {
+  name: string;
+  badge: string | null;
+}
+
+/** @server */
+export function personOf(userId: string): Person | null {
+  const user = auth.findUser(userId);
+
+  if (!user) {
+    return null;
+  }
+
+  return {
+    name: user.name || user.email.split("@")[0],
+    badge: isStaff(user.roles) ? "Staff" : null,
+  };
+}
+```
+
+### Routes
+
+The SaaS app routes the pages at `/community` on its customer site. The
+fixed paths are routed before the two that take a parameter. The categories
+page is for moderators, so the app routes it in its staff application and
+sends the package's own address for it there:
+
+```ts index.ts
+import { redirect } from "@elements/app";
+import discussions from "#app/pages/community/discussions";
+import discussCategory from "#app/pages/community/category";
+import discussThread from "#app/pages/community/thread";
+import newThread from "#app/pages/community/new-thread";
+import discussSearch from "#app/pages/community/search";
+import staffCategories from "#app/pages/staff/categories";
+import { STAFF_CATEGORIES } from "#app/shared/support";
+
+app.route("/community", discussions);
+app.route("/community/new", newThread);
+app.route("/community/search", discussSearch);
+app.route("/community/categories", () => redirect(STAFF_CATEGORIES));
+app.route("/community/c/:slug", discussCategory);
+app.route("/community/threads/:id", discussThread);
+app.route(STAFF_CATEGORIES, staffCategories);
+```
+
+`STAFF_CATEGORIES` is the app's constant `"/b/support/categories"`. Each
+route is a wrapper page of two files. The wrapper calls the package's `load`
+and puts the package's template in the app's layout:
+
+```ts app/pages/community/thread/index.ts
+import { Request, Response } from "@elements/app";
+import load from "@elements/community-discuss/pages/thread";
+import { currentViewer } from "#app/shared/viewer";
+import html from "./template";
+
+export default function route(req: Request, res: Response) {
+  return new html({
+    viewer: currentViewer(),
+    data: load(req, res),
+  });
+}
+```
+
+```ehtml app/pages/community/thread/template.ehtml
+import "./style.css";
+import favicon from "#app/shared/assets/favicons/favicon.svg";
+import type { ThreadData } from "@elements/community-discuss/pages/thread";
+import { Thread } from "@elements/community-discuss/pages/thread/template";
+import { PublicLayout } from "#app/shared/templates/public-layout";
+import { NOBODY, Viewer } from "#app/shared/viewer";
+
+<html lang="en" class="page-community-thread" (
+  viewer: Viewer = NOBODY,
+  data: ThreadData,
+)>
+  <head>
+    <title>{`${data.title} | SaaS`}</title>
+    <meta name="description" content="One thread of the discussions and its replies.">
+    <link rel="icon" type="image/svg+xml" href={favicon} />
+  </head>
+  <body>
+    <PublicLayout active="community" {viewer}>
+      <div class="page-shell community-page">
+        <Thread {data} />
+      </div>
+    </PublicLayout>
+  </body>
+</html>
+```
+
+`PublicLayout`, `Viewer`, `NOBODY` and `currentViewer` are the app's own:
+the header of its customer site and who is signed in. The other wrappers
+have the same two files with the folder, tag and data type of their row in
+the Pages table. The staff wrapper of the categories page sets the title
+the sidebar uses:
+
+```ts app/pages/staff/categories/index.ts
+import { Request, Response } from "@elements/app";
+import load from "@elements/community-discuss/pages/categories";
+import { shellFor } from "#app/shared/shell";
+import html from "./template";
+
+export default function route(req: Request, res: Response) {
+  return new html({
+    shell: shellFor(req),
+
+    // The page's title and heading are the name the sidebar gives the page.
+    data: { ...load(req, res), title: "Discussion Categories" },
+  });
+}
+```
+
+### Menu
+
+The header of the SaaS app's public layout links to the discussions as
+"Community", at `/community`. The discussions page links to the new thread
+page, the search and each category. The staff sidebar is the `AREAS` list of
+the app's `app/shared/templates/site-layout/index.ehtml`, and the categories
+page is one entry of its Support area:
+
+```ts app/shared/templates/site-layout/index.ehtml
+{ page: "support-categories", label: "Discussion Categories", href: "/b/support/categories", icon: "folder" },
+```
+
+### Connections
+
+**`@elements/auth`, through `authorize`, `currentUserId` and `user`.** The
+three functions are under Setup above.
+
+**`@elements/community-issues`, through `references` and `onReferenced`.**
+A post that says `#12` shows issue 12 as a link with the issue's title and
+status, and the issue's timeline says which thread mentioned it. Neither
+package imports the other:
+
+```ts app/shared/community.ts
+import * as auth from "@elements/auth";
+import type { Reference, ReferenceSource } from "@elements/community-discuss/models";
+import * as communityIssues from "@elements/community-issues";
+import type { Viewer } from "@elements/community-issues/models";
+import { isStaff } from "./routes";
+
+/** @server */
+export function issuesViewer(): Viewer {
+  const user = auth.currentUser();
+
+  return { userId: user?.id ?? null, staff: user ? isStaff(user.roles) : false };
+}
+
+/** @server */
+export function issueReferences(text: string): Reference[] {
+  const found: Reference[] = [];
+
+  for (const match of text.matchAll(/#(\d+)/g)) {
+    const reference = communityIssues.referenceFor(Number(match[1]), issuesViewer());
+
+    if (reference !== null) {
+      found.push(reference);
+    }
+  }
+
+  return found;
+}
+
+/** @server */
+export function noteIssueMention(reference: Reference, from: ReferenceSource): void {
+  communityIssues.noteMention(Number(reference.token.slice(1)), from);
+}
+```
+
+`referenceFor` returns `null` for a private issue the person cannot read,
+so the title of that issue is never shown in a thread. The loop is a `for`,
+not a `map`, because `referenceFor` reads the database and the build waits
+for a call in a loop.
+
+**`@elements/email`, through `onReplied`.** The hook runs inside the
+transaction that adds the reply, so it schedules a job, and the job sends
+after the reply is committed. The package writes the email's body and the
+app wraps the body in an `@email` template of its own:
+
+```ts app/jobs/send-reply-notification.ts
+import { Job } from "@elements/app";
+import * as email from "@elements/email";
+import type { ReplyNotificationData } from "@elements/community-discuss/models";
+import ReplyNotificationEmail from "#app/emails/reply-notification";
+import { sendOnce } from "#app/shared/mail";
+import { emailOf } from "#app/shared/users";
+
+export interface SendReplyNotificationJobFields {
+  /** The person who follows the thread. */
+  userId: string;
+
+  /** The id of the reply, which with the user makes the email's key. */
+  replyId: string;
+  data: ReplyNotificationData;
+}
+
+export class SendReplyNotificationJob extends Job<SendReplyNotificationJobFields> {
+  run() {
+    const { userId, replyId, data } = this.fields;
+
+    sendOnce({
+      to: emailOf(userId),
+      subject: data.subject,
+      body: new ReplyNotificationEmail({ layout: email.layoutData(), data }),
+      userId,
+      key: `reply:${replyId}:${userId}`,
+    });
+  }
+}
+```
+
+`emailOf` is the app's function that returns a user's email address.
+`sendOnce` is the app's function that calls `email.send` of
+`@elements/email` with `key` as the idempotency key, so a job that runs
+twice sends one email.
+
+```ehtml app/emails/reply-notification/index.ehtml
+import "./style.css";
+import type { LayoutData } from "@elements/email/models";
+import { Layout } from "@elements/email/emails/layout/template";
+import type { ReplyNotificationData } from "@elements/community-discuss/models";
+import { ReplyNotificationBody } from "@elements/community-discuss/emails/reply-notification/template";
+
+/** @email */
+<html lang="en" (
+  layout: LayoutData,
+  data: ReplyNotificationData,
+)>
+  <head>
+    <title>{data.subject}</title>
+  </head>
+  <body class="email reply-notification">
+    <Layout data={layout}>
+      <ReplyNotificationBody {data} />
+    </Layout>
+  </body>
+</html>
+```
 
 ## Tables
 
@@ -55,62 +414,10 @@ category with threads cannot be deleted.
 | `ReactionKind` | `communityDiscuss.reactionKind` | `thumbsUp`, `thumbsDown`, `laugh`, `hooray`, `confused`, `heart`, `rocket`, `eyes` |
 | `CommunityDiscussAction` | none, it is passed to `authorize` | `Read`, `Post`, `Moderate` |
 
-## Configure
+## Configuration
 
-Call `configure` in the app's `setup/packages.ts`.
-
-```ts setup/packages.ts
-import config from "#config";
-import { session } from "@elements/app";
-import * as discuss from "@elements/community-discuss";
-import * as identity from "@elements/identity";
-
-function currentUserId(): string | null {
-  return session.isLoggedIn() ? session.userId() : null;
-}
-
-discuss.configure(config.communityDiscuss, {
-  currentUserId,
-
-  // Returns true to allow. Anything else refuses.
-  authorize: (action, about) => {
-    // Anybody reads, signed in or not.
-    if (action === discuss.CommunityDiscussAction.Read) {
-      return true;
-    }
-
-    if (about.userId === null) {
-      return false;
-    }
-
-    if (action === discuss.CommunityDiscussAction.Moderate) {
-      return identity.hasRole(about.userId, "moderator");
-    }
-
-    return true;
-  },
-
-  user: (userId) => {
-    const user = identity.findUser(userId);
-
-    return user ? { name: user.name, badge: identity.hasRole(userId, "staff") ? "Staff" : null } : null;
-  },
-
-  onReplied: (reply, thread, followerUserIds) => {
-    const data = discuss.replyNotificationData(reply, thread);
-
-    for (const userId of followerUserIds) {
-      new SendReplyNotificationJob({ userId, data }).schedule();
-    }
-  },
-});
-```
-
-`identity.hasRole` and `identity.findUser` stand for whatever the app's user
-package exports. `SendReplyNotificationJob` is the app's own job, shown under
-"Email" below.
-
-### Options
+`configure(opts?: DiscussOptions, hooks?: DiscussHooks): void` is called in
+the app's `setup/packages.ts`. "Integration" above shows the call.
 
 ```ts
 interface DiscussOptions {
@@ -121,7 +428,7 @@ interface DiscussOptions {
 }
 ```
 
-### Hooks
+## Hooks
 
 Every hook may return a promise, and the package waits for it.
 
@@ -166,9 +473,9 @@ interface DiscussUser {
 - `onThreadCreated` and `onReplied` are called inside the transaction that
   writes the row. A throw rolls the row back. `followerUserIds` is the people
   who follow the thread, without the author of the reply.
-- `references` and `onReferenced` are in "References to Other Packages" below.
+- `references` and `onReferenced` are in "References" below.
 
-### Actions
+## Permissions
 
 | Action | Functions that ask for it |
 |---|---|
@@ -176,107 +483,14 @@ interface DiscussUser {
 | `CommunityDiscussAction.Post` | the `new-thread` page, `createThread`, `postReply`, `editThread`, `editReply`, `removePost`, `react`, `followThread` |
 | `CommunityDiscussAction.Moderate` | the `categories` page, `pinThread`, `lockThread`, `restorePost`, `saveCategory`, `removeCategory`, `refreshCategories`, `archiveCategory`, `moveCategory`, and editing or removing another person's post |
 
-### Rate Limits and Spam
+## Rate Limits
 
 The package has no rate limit and no spam filter. Both belong in the app's
 `authorize` hook, which is given the person, the operation, and the title and
-body being posted, before anything is written:
-
-```ts
-authorize: (action, about) => {
-  if (action === discuss.CommunityDiscussAction.Post && about.body !== undefined) {
-    if (postsInLastMinute(about.userId) >= 5) {
-      throw new ForbiddenError("You are posting too fast. Try again in a minute.");
-    }
-  }
-
-  return mayTakePart(action, about.userId);
-},
-```
-
-A thrown `ForbiddenError` refuses with the app's own message, which the page
-shows under the reply box. `mayTakePart` is the app's ordinary check, and it
-returns `true` to allow.
-
-## Pages
-
-Each page is a `load(req, res)` function and a template with one `data`
-attribute. The app writes the route and the `<html>` page around them.
-
-| Folder | Tag | Data type | Route | Reads | Menu label | Icon |
-|---|---|---|---|---|---|---|
-| `discussions` | `<Discussions>` | `DiscussionsData` | `<path>` | `query.page` | Discussions | `message-square` |
-| `category` | `<Category>` | `CategoryData` | `<path>/c/:slug` | `params.slug`, `query.page` | none, reached from the tabs | |
-| `thread` | `<Thread>` | `ThreadData` | `<path>/threads/:id` | `params.id` | none | |
-| `new-thread` | `<NewThread>` | `NewThreadData` | `<path>/new` | `query.category` | New thread | `plus` |
-| `search` | `<Search>` | `SearchData` | `<path>/search` | `query.q`, `query.page` | Search | `search` |
-| `categories` | `<Categories>` | `CategoriesData` | `<path>/categories` | nothing | Categories, for moderators | `folder` |
-
-Route `<path>/new`, `<path>/search` and `<path>/categories` before
-`<path>/c/:slug` and `<path>/threads/:id`.
-
-Each list reads one page of threads from the database, `pageSize` threads,
-and the page number is in the URL as `?page=2`. The search page keeps the
-words in the URL as `?q=`. The lists order by pinned, latest activity and id,
-and the search by rank, latest activity and id, so no two threads share a
-place.
-
-The `categories` page is for moderators: `load` asks for
-`CommunityDiscussAction.Moderate`. It lists every category, archived ones
-included, and a moderator adds a category, renames one, moves one up or down
-the list and archives or restores one. A renamed category keeps its slug, so
-links to it keep working. The discussions page shows a moderator a
-Categories button that links to `<path>/categories`.
-
-The discussions, category, search, new thread and categories pages use
-`PageHeader` from `@elements/ui` for the title, the description, the link back
-and the buttons. The categories page uses `TableFrame` and `FormSection`, and
-the new thread page uses `FormSection` and `FormFooter`. The lists of threads
-and the thread page keep the package's own rows and cards in an 820px column.
-
-```ts app/pages/discussions/thread/index.ts
-import { Request, Response } from "@elements/app";
-import load from "@elements/community-discuss/pages/thread";
-import html from "./template";
-
-export default function route(req: Request, res: Response) {
-  return new html({ data: load(req, res) });
-}
-```
-
-```ehtml app/pages/discussions/thread/template.ehtml
-import "#app/shared/styles/page.css";
-import type { ThreadData } from "@elements/community-discuss/pages/thread";
-import { Thread } from "@elements/community-discuss/pages/thread/template";
-import { SiteLayout } from "#app/shared/templates/site-layout";
-
-<html lang="en" (data: ThreadData)>
-  <head>
-    <title>{data.title}</title>
-  </head>
-  <body>
-    <SiteLayout>
-      <Thread {data} />
-    </SiteLayout>
-  </body>
-</html>
-```
-
-```ts index.ts
-app.route("/discussions", discussions);
-app.route("/discussions/new", newThread);
-app.route("/discussions/search", search);
-app.route("/discussions/categories", categories);
-app.route("/discussions/c/:slug", category);
-app.route("/discussions/threads/:id", thread);
-```
-
-The thread page listens on a channel for its own thread. When anybody replies,
-edits, reacts or moderates, every open page of that thread reads the posts
-again, so a reply appears without a reload.
-
-A visitor who is not signed in sees every page that `authorize` allows `Read`
-for. The reply box is replaced by a link to `signInPath`.
+body being posted, before anything is written. A hook that counts a
+person's posts of the last minute throws a `ForbiddenError` with a message
+of its own, such as "You are posting too fast. Try again in a minute.", and
+the page shows that message under the reply box.
 
 ## Exports
 
@@ -328,7 +542,51 @@ acts as the current person.
 A seed adds the first categories with `recordCategory`. After that a
 moderator manages them on the `categories` page.
 
-## Email
+## Pages
+
+Each page is a `load(req, res)` function and a template with one `data`
+attribute. The app writes the route and the `<html>` page around them.
+
+| Folder | Tag | Data type | Route | Reads |
+|---|---|---|---|---|
+| `discussions` | `<Discussions>` | `DiscussionsData` | `<path>` | `query.page` |
+| `category` | `<Category>` | `CategoryData` | `<path>/c/:slug` | `params.slug`, `query.page` |
+| `thread` | `<Thread>` | `ThreadData` | `<path>/threads/:id` | `params.id` |
+| `new-thread` | `<NewThread>` | `NewThreadData` | `<path>/new` | `query.category` |
+| `search` | `<Search>` | `SearchData` | `<path>/search` | `query.q`, `query.page` |
+| `categories` | `<Categories>` | `CategoriesData` | `<path>/categories` | nothing |
+
+Route `<path>/new`, `<path>/search` and `<path>/categories` before
+`<path>/c/:slug` and `<path>/threads/:id`. The routes, the menu entries and
+a wrapper page are under "Integration".
+
+Each list reads one page of threads from the database, `pageSize` threads,
+and the page number is in the URL as `?page=2`. The search page keeps the
+words in the URL as `?q=`. The lists order by pinned, latest activity and id,
+and the search by rank, latest activity and id, so no two threads share a
+place.
+
+The `categories` page is for moderators: `load` asks for
+`CommunityDiscussAction.Moderate`. It lists every category, archived ones
+included, and a moderator adds a category, renames one, moves one up or down
+the list and archives or restores one. A renamed category keeps its slug, so
+links to it keep working. The discussions page shows a moderator a
+Categories button that links to `<path>/categories`.
+
+The discussions, category, search, new thread and categories pages use
+`PageHeader` from `@elements/ui` for the title, the description, the link back
+and the buttons. The categories page uses `TableFrame` and `FormSection`, and
+the new thread page uses `FormSection` and `FormFooter`. The lists of threads
+and the thread page keep the package's own rows and cards in an 820px column.
+
+The thread page listens on a channel for its own thread. When anybody replies,
+edits, reacts or moderates, every open page of that thread reads the posts
+again, so a reply appears without a reload.
+
+A visitor who is not signed in sees every page that `authorize` allows `Read`
+for. The reply box is replaced by a link to `signInPath`.
+
+## Emails
 
 The package sends no email and builds no HTML for one. It exports the body of
 one email as a template, and a function that returns the template's data. The
@@ -349,50 +607,10 @@ interface ReplyNotificationData {
 }
 ```
 
-```ehtml app/emails/reply-notification/index.ehtml
-import "./style.css";
-import type { ReplyNotificationData } from "@elements/community-discuss/models";
-import { ReplyNotificationBody } from "@elements/community-discuss/emails/reply-notification/template";
-
-/** @email */
-<html (data: ReplyNotificationData)>
-  <body class="email reply-notification">
-    <div class="email-wrap">
-      <ReplyNotificationBody {data} />
-    </div>
-  </body>
-</html>
-```
-
 The `onReplied` hook is called inside the transaction that adds the reply, so
 the app schedules a job there and the job sends the email after the
-transaction commits:
-
-```ts app/jobs/send-reply-notification.ts
-import { Job, email } from "@elements/app";
-import type { ReplyNotificationData } from "@elements/community-discuss/models";
-import ReplyNotificationEmail from "#app/emails/reply-notification";
-import { emailOf } from "#app/shared/users";
-
-export interface SendReplyNotificationJobFields {
-  userId: string;
-  data: ReplyNotificationData;
-}
-
-export class SendReplyNotificationJob extends Job<SendReplyNotificationJobFields> {
-  run() {
-    let { userId, data } = this.fields;
-
-    email({
-      to: emailOf(userId),
-      subject: data.subject,
-      body: new ReplyNotificationEmail({ data }),
-    });
-  }
-}
-```
-
-`emailOf` is the app's function that returns a user's email address.
+transaction commits. "Integration" shows the hook, the job and the app's
+`@email` template around the body.
 
 ## Search
 
@@ -426,7 +644,7 @@ To block a person, refuse them in `authorize`. To hold a new member's first
 posts for review, or to filter links, check `about.body` in `authorize` and
 throw.
 
-## References to Other Packages
+## References
 
 A post can refer to a row of another package by a token, such as `#12` for an
 issue. The package does not know what a token means. The app's `references`
@@ -456,35 +674,4 @@ byUserId }`.
 These two hooks connect the board to `@elements/community-issues`. The
 `references` hook asks the issues package about each `#number` in the text,
 for the person who is looking, and `onReferenced` adds a "mentioned in" event
-to the issue's timeline:
-
-```ts setup/packages.ts
-references: (text) => {
-  const found: discuss.Reference[] = [];
-
-  for (const match of text.matchAll(/#(\d+)/g)) {
-    const reference = issues.referenceFor(Number(match[1]), viewer());
-
-    if (reference !== null) {
-      found.push(reference);
-    }
-  }
-
-  return found;
-},
-onReferenced: (reference, from) => {
-  issues.noteMention(Number(reference.token.slice(1)), from);
-},
-```
-
-`viewer()` is the app's function that returns `{ userId, staff }` for the
-current session. The loop is a `for`, not a `map`, because `referenceFor`
-reads the database and the build waits for a call in a loop.
-
-## What Is Not Included
-
-- Moving a thread to another category from a page (`moveThread` is
-  exported).
-- Sending email. The package exports the body of the reply notification, and
-  the app sends it from its `onReplied` hook.
-- Read state, votes and accepted answers.
+to the issue's timeline. "Integration" shows both hooks.
