@@ -12,8 +12,10 @@ cannot run script in the page of the person who reads it.
 
 ## Integration
 
-Each example below is copied from the SaaS scaffold, which builds with
-this package. Names that start with `#app/` are that scaffold's own files.
+Each example below is a file of the SaaS scaffold. Names that start with
+`#app/` are that scaffold's own files. The package holds no path and no URL:
+the app's `index.ts` routes each page, and each of the app's pages passes the
+package's template the links that template shows.
 
 ### Install
 
@@ -28,25 +30,23 @@ The build applies the package's one migration, which creates the
 
 ```jsoc config.jsoc
 communityDiscuss: {
-  path: "/community",
-  signInPath: "/account/sign-in",
-  siteUrl: env("APP_URL", "http://localhost:4000"),
+  pageSize: 25,
 },
 ```
 
-`siteUrl` starts the links in the reply notification email. Development runs
-on the second argument of `env()`, the local address of the app. Production
-needs `APP_URL` set to the site's public address with no slash at its end,
-such as `https://example.com`. No key is a secret. `path` is where the app
-routes the pages and `signInPath` is the app's sign-in page. `pageSize` is
-left out and is 25.
+`pageSize` is how many threads a page of a list shows, and it is the
+package's one key. Its default is 25, so an app that wants 25 can leave the
+section out and call `configure` with hooks alone. The value is the same in
+development and in production, and it is not a secret.
 
 ### Setup
 
 ```ts setup/packages.ts
 import config from "#config";
+import { getAppUrl } from "@elements/app";
 import * as auth from "@elements/auth";
 import * as communityDiscuss from "@elements/community-discuss";
+import { replyFragment } from "@elements/community-discuss/models";
 import { SendReplyNotificationJob } from "#app/jobs/send-reply-notification";
 import { issueReferences, noteIssueMention } from "#app/shared/community";
 import { authorizeCommunityDiscuss } from "#app/shared/guard";
@@ -58,10 +58,11 @@ function currentUserId(): string | null {
   return auth.currentUser()?.id ?? null;
 }
 
-// The discussions, at /community. A post that says #12 shows issue 12 of
-// the support tracker, and the issue's timeline says which thread mentioned
-// it. A reply schedules one email for each person who follows the thread,
-// inside the reply's transaction.
+// The discussions. A post that says #12 shows issue 12 of the support
+// tracker, and the issue's timeline says which thread mentioned it. A reply
+// schedules one email for each person who follows the thread, inside the
+// reply's transaction. The email's two links are built here, from the app's
+// URL and the route index.ts gives the thread page.
 //
 // onThreadCreated is not passed: nobody is told about a new thread.
 communityDiscuss.configure(config.communityDiscuss, {
@@ -75,7 +76,12 @@ communityDiscuss.configure(config.communityDiscuss, {
       return;
     }
 
-    const data = communityDiscuss.replyNotificationData(reply, thread);
+    const threadUrl = `${getAppUrl()}/community/threads/${thread.id}`;
+
+    const data = communityDiscuss.replyNotificationData(reply, thread, {
+      replyUrl: `${threadUrl}${replyFragment(reply.id)}`,
+      threadUrl,
+    });
 
     for (const userId of followerUserIds) {
       new SendReplyNotificationJob({ userId, replyId: reply.id, data }).schedule();
@@ -85,7 +91,9 @@ communityDiscuss.configure(config.communityDiscuss, {
 ```
 
 `mailIsOn` is the app's own switch. It returns `false` only while the app
-writes its demo data, so the demo's replies send no email.
+writes its demo data, so the demo's replies send no email. `getAppUrl()` is
+the app's public address from `@elements/app`, and `replyFragment(reply.id)`
+is `#reply-` and the reply's id, the place of the reply on the thread's page.
 
 The `authorize` hook returns `true` to allow an action. The SaaS scaffold keeps
 one row for each action. Anyone reads, a signed-in person posts, and the
@@ -162,31 +170,30 @@ export function personOf(userId: string): Person | null {
 
 The SaaS scaffold routes the pages at `/community` on its customer site. The
 fixed paths are routed before the two that take a parameter. The categories
-page is for moderators, so the app routes it in its staff application and
-sends the package's own address for it there:
+page is for moderators, so the app routes it in its staff application:
 
 ```ts index.ts
-import { redirect } from "@elements/app";
 import discussions from "#app/pages/community/discussions";
 import discussCategory from "#app/pages/community/category";
 import discussThread from "#app/pages/community/thread";
 import newThread from "#app/pages/community/new-thread";
 import discussSearch from "#app/pages/community/search";
 import staffCategories from "#app/pages/staff/categories";
-import { STAFF_CATEGORIES } from "#app/shared/support";
 
 app.route("/community", discussions);
 app.route("/community/new", newThread);
 app.route("/community/search", discussSearch);
-app.route("/community/categories", () => redirect(STAFF_CATEGORIES));
 app.route("/community/c/:slug", discussCategory);
 app.route("/community/threads/:id", discussThread);
-app.route(STAFF_CATEGORIES, staffCategories);
+app.route("/b/support/categories", staffCategories);
 ```
 
-`STAFF_CATEGORIES` is the app's constant `"/b/support/categories"`. Each
-route is a wrapper page of two files. The wrapper calls the package's `load`
-and puts the package's template in the app's layout:
+Each route is a wrapper page of two files. The wrapper calls the package's
+`load` and puts the package's template in the app's layout. The template
+takes `links`: the address of each page the package's page links to, written
+here with the same paths `index.ts` routes. A link that needs an id or a
+slug is a function. `links` has no default, so a wrapper that leaves a link
+out is a compile error:
 
 ```ts app/pages/community/thread/index.ts
 import { Request, Response } from "@elements/app";
@@ -222,7 +229,14 @@ import { NOBODY, Viewer } from "#app/shared/viewer";
   <body>
     <PublicLayout active="community" {viewer}>
       <div class="page-shell community-page">
-        <Thread {data} />
+        <Thread
+          {data}
+          links={{
+            discussions: "/community",
+            category: (slug) => `/community/c/${slug}`,
+            signIn: `/account/sign-in?next=/community/threads/${data.thread.id}`,
+          }}
+        />
       </div>
     </PublicLayout>
   </body>
@@ -231,9 +245,29 @@ import { NOBODY, Viewer } from "#app/shared/viewer";
 
 `PublicLayout`, `Viewer`, `NOBODY` and `currentViewer` are the app's own:
 the header of its customer site and who is signed in. The other wrappers
-have the same two files with the folder, tag and data type of their row in
-the Pages table. The staff wrapper of the categories page sets the title
-the sidebar uses:
+have the same two files with the folder, tag, data type and links type of
+their row in the Pages table. This is the package's template in the wrapper
+of the discussions page, with every link that page shows:
+
+```ehtml app/pages/community/discussions/template.ehtml
+<Discussions
+  {data}
+  links={{
+    discussions: "/community",
+    category: (slug) => `/community/c/${slug}`,
+    thread: (id) => `/community/threads/${id}`,
+    search: "/community/search",
+    newThread: "/community/new",
+    categories: "/b/support/categories",
+    signIn: "/account/sign-in?next=/community",
+  }}
+/>
+```
+
+The wrapper of a category's page ends its `newThread` link with the
+category's slug, and the new thread page then opens with that category
+chosen: ``newThread: `/community/new?category=${data.slug}` ``. The staff
+wrapper of the categories page sets the title the sidebar uses:
 
 ```ts app/pages/staff/categories/index.ts
 import { Request, Response } from "@elements/app";
@@ -255,7 +289,8 @@ export default function route(req: Request, res: Response) {
 
 The header of the SaaS scaffold's public layout links to the discussions as
 "Community", at `/community`. The discussions page links to the new thread
-page, the search and each category. The staff sidebar is the `AREAS` list of
+page, the search and each category, at the addresses its wrapper passes in
+`links`. The staff sidebar is the `AREAS` list of
 the app's `app/shared/templates/site-layout/index.ehtml`, and the categories
 page is one entry of its Support area:
 
@@ -276,6 +311,7 @@ package imports the other:
 ```ts app/shared/community.ts
 import * as auth from "@elements/auth";
 import type { Reference, ReferenceSource } from "@elements/community-discuss/models";
+import { replyFragment } from "@elements/community-discuss/models";
 import * as communityIssues from "@elements/community-issues";
 import type { Viewer } from "@elements/community-issues/models";
 import { isStaff } from "./routes";
@@ -304,11 +340,19 @@ export function issueReferences(text: string): Reference[] {
 
 /** @server */
 export function noteIssueMention(reference: Reference, from: ReferenceSource): void {
-  communityIssues.noteMention(Number(reference.token.slice(1)), from);
+  const reply = from.replyId === null ? "" : replyFragment(from.replyId);
+
+  communityIssues.noteMention(Number(reference.token.slice(1)), {
+    title: from.title,
+    url: `/community/threads/${from.threadId}${reply}`,
+    byUserId: from.byUserId,
+  });
 }
 ```
 
-`referenceFor` returns `null` for a private issue the person cannot read,
+`from` names the post by its thread's id and its reply's id, and the app
+writes the address of that post with the route `index.ts` gives the thread
+page. `referenceFor` returns `null` for a private issue the person cannot read,
 so the title of that issue is never shown in a thread. The loop is a `for`,
 not a `map`, because `referenceFor` reads the database and the build waits
 for a call in a loop.
@@ -421,12 +465,12 @@ the app's `setup/packages.ts`. "Integration" above shows the call.
 
 ```ts
 interface DiscussOptions {
-  path?: string;        // where the app routes the pages, "/discussions" by default
-  signInPath?: string;  // the app's sign-in page, "/signin" by default
-  siteUrl?: string;     // "https://example.com": starts the URLs given to hooks, "" by default
   pageSize?: number;    // threads on a page of a list, 25 by default
 }
 ```
+
+No option is a path or a URL. The app's `index.ts` routes the pages, each
+wrapper page passes its links, and the app builds the URLs of an email.
 
 ## Hooks
 
@@ -507,7 +551,9 @@ seed, a job or an API route.
 | `categoryRows()` | Every category as the categories page lists it. |
 | `setCategoryArchived(id, archived)` | Archives a category, or puts it back in use. |
 | `reorderCategories(ids)` | Lists the categories in the order of the ids. |
-| `replyNotificationData(reply, thread)` | The data of the reply notification email. |
+| `replyNotificationData(reply, thread, { replyUrl, threadUrl })` | The data of the reply notification email, with the two URLs the app built. |
+| `replyFragment(replyId)` | `#reply-` and the reply's id: the place of a reply on the thread's page, which an app adds to its thread page's address. |
+| `pageQuery(page, words?)` | The link to a page of a list as a query, `?page=2` or `?q=logs&page=2`. |
 | `findCategory(id)`, `findCategoryBySlug(slug)` | One category, or a `NotFoundError`. |
 | `recordThread({ categoryId, authorUserId, title, body })` | Starts a thread. The author follows it. |
 | `recordReply({ threadId, parentReplyId?, authorUserId, body })` | Adds a reply and sets the thread's `lastActivityAt`. |
@@ -521,14 +567,13 @@ seed, a job or an API route.
 | `follow(threadId, userId)`, `unfollow(threadId, userId)`, `isFollowing(threadId, userId)`, `followers(threadId)` | Who follows a thread. |
 | `toggleReaction(threadId, replyId, userId, kind)`, `reactionCounts(threadId, viewerUserId)` | Reactions. |
 | `searchThreads(words, page?, pageSize?)` | Full-text search over titles, bodies and replies. |
-| `threadUrl(threadId, replyId?)` | The URL of a thread or of one reply. |
 
 These are the `@rpc` functions the pages call. Each asks `authorize` first and
 acts as the current person.
 
 | Function | Action |
 |---|---|
-| `createThread({ categoryId, title, body })` returns the thread's URL | `Post` |
+| `createThread({ categoryId, title, body })` returns the thread's id | `Post` |
 | `postReply({ threadId, parentReplyId, body })` | `Post` |
 | `editThread(threadId, { title, body })`, `editReply(replyId, body)` | `Post`, own post, or `Moderate` |
 | `removePost(threadId, replyId, reason)` | `Post`, own post, or `Moderate` |
@@ -544,34 +589,89 @@ moderator manages them on the `categories` page.
 
 ## Pages
 
-Each page is a `load(req, res)` function and a template with one `data`
-attribute. The app writes the route and the `<html>` page around them.
+Each page is a `load(req, res)` function and a template with two attributes:
+`data`, which `load` returns, and `links`, which the app's wrapper page
+writes. The app writes the route and the `<html>` page around them. The
+Route column is where the SaaS scaffold routes each page. An app may route
+a page at any path, with `:slug` for the category page and `:id` for the
+thread page.
 
-| Folder | Tag | Data type | Route | Reads |
-|---|---|---|---|---|
-| `discussions` | `<Discussions>` | `DiscussionsData` | `<path>` | `query.page` |
-| `category` | `<Category>` | `CategoryData` | `<path>/c/:slug` | `params.slug`, `query.page` |
-| `thread` | `<Thread>` | `ThreadData` | `<path>/threads/:id` | `params.id` |
-| `new-thread` | `<NewThread>` | `NewThreadData` | `<path>/new` | `query.category` |
-| `search` | `<Search>` | `SearchData` | `<path>/search` | `query.q`, `query.page` |
-| `categories` | `<Categories>` | `CategoriesData` | `<path>/categories` | nothing |
+| Folder | Tag | Data type | Links type | Route | Reads |
+|---|---|---|---|---|---|
+| `discussions` | `<Discussions>` | `DiscussionsData` | `DiscussionsLinks` | `/community` | `query.page` |
+| `category` | `<Category>` | `CategoryData` | `CategoryLinks` | `/community/c/:slug` | `params.slug`, `query.page` |
+| `thread` | `<Thread>` | `ThreadData` | `ThreadLinks` | `/community/threads/:id` | `params.id` |
+| `new-thread` | `<NewThread>` | `NewThreadData` | `NewThreadLinks` | `/community/new` | `query.category` |
+| `search` | `<Search>` | `SearchData` | `SearchLinks` | `/community/search` | `query.q`, `query.page` |
+| `categories` | `<Categories>` | `CategoriesData` | `CategoriesLinks` | `/b/support/categories` | nothing |
 
-Route `<path>/new`, `<path>/search` and `<path>/categories` before
-`<path>/c/:slug` and `<path>/threads/:id`. The routes, the menu entries and
-a wrapper page are under "Integration".
+A page's folder exports its links type and its data type:
+`import type { ThreadData, ThreadLinks } from "@elements/community-discuss/pages/thread"`.
+
+```ts
+interface DiscussionsLinks {
+  discussions: string;                   // the discussions page, for the tab of all threads
+  category: (slug: string) => string;    // the page of one category
+  thread: (id: string) => string;        // the page of one thread
+  search: string;                        // the search page, which gets the words as ?q=
+  newThread: string;                     // the new thread page
+  categories: string;                    // the categories page, shown to a moderator
+  signIn: string;                        // the app's sign-in page, shown to a visitor
+}
+
+interface CategoryLinks {
+  discussions: string;
+  category: (slug: string) => string;
+  thread: (id: string) => string;
+  search: string;
+  newThread: string;                     // an app ends it with ?category= and data.slug
+  signIn: string;
+}
+
+interface ThreadLinks {
+  discussions: string;
+  category: (slug: string) => string;
+  signIn: string;
+}
+
+interface NewThreadLinks {
+  discussions: string;                   // the link back and Cancel
+  thread: (id: string) => string;        // where the page goes after Post thread
+}
+
+interface SearchLinks {
+  discussions: string;
+  thread: (id: string) => string;
+  category: (slug: string) => string;
+}
+
+interface CategoriesLinks {
+  discussions: string;
+  category: (slug: string) => string;
+}
+```
+
+The routes, the menu entries and two wrapper pages are under "Integration".
 
 Each list reads one page of threads from the database, `pageSize` threads,
 and the page number is in the URL as `?page=2`. The search page keeps the
-words in the URL as `?q=`. The lists order by pinned, latest activity and id,
-and the search by rank, latest activity and id, so no two threads share a
-place.
+words in the URL as `?q=`. A link to another page of a list is that query
+alone, which the browser adds to the address it is on, and the search box of
+the search page has no action for the same reason. The lists order by
+pinned, latest activity and id, and the search by rank, latest activity and
+id, so no two threads share a place.
+
+Post thread calls `createThread`, which returns the new thread's id, and the
+page then opens `links.thread(id)`. The new thread page's `load` throws an
+`AuthError` for a visitor who is not signed in, and the app answers that
+error as it does for every signed-out request.
 
 The `categories` page is for moderators: `load` asks for
 `CommunityDiscussAction.Moderate`. It lists every category, archived ones
 included, and a moderator adds a category, renames one, moves one up or down
 the list and archives or restores one. A renamed category keeps its slug, so
 links to it keep working. The discussions page shows a moderator a
-Categories button that links to `<path>/categories`.
+Categories button that links to `links.categories`.
 
 The discussions, category, search, new thread and categories pages use
 `PageHeader` from `@elements/ui` for the title, the description, the link back
@@ -584,7 +684,7 @@ edits, reacts or moderates, every open page of that thread reads the posts
 again, so a reply appears without a reload.
 
 A visitor who is not signed in sees every page that `authorize` allows `Read`
-for. The reply box is replaced by a link to `signInPath`.
+for. The reply box is replaced by a link to `links.signIn`.
 
 ## Emails
 
@@ -594,7 +694,7 @@ app writes the email template around the body and sends it.
 
 | Template | Import | Data function | For |
 |---|---|---|---|
-| `<ReplyNotificationBody>` | `@elements/community-discuss/emails/reply-notification/template` | `replyNotificationData(reply, thread)` | a person who follows a thread, when somebody replies to it |
+| `<ReplyNotificationBody>` | `@elements/community-discuss/emails/reply-notification/template` | `replyNotificationData(reply, thread, urls)` | a person who follows a thread, when somebody replies to it |
 
 ```ts
 interface ReplyNotificationData {
@@ -602,10 +702,18 @@ interface ReplyNotificationData {
   threadTitle: string;
   authorName: string;   // from the user hook
   excerpt: string;      // the start of the reply, at most 600 characters
-  replyUrl: string;     // siteUrl, path, the thread and the reply
-  threadUrl: string;
+  replyUrl: string;     // urls.replyUrl, as the app passed it
+  threadUrl: string;    // urls.threadUrl, as the app passed it
+}
+
+interface ReplyNotificationUrls {
+  replyUrl: string;     // the thread page's URL and replyFragment(reply.id)
+  threadUrl: string;    // the thread page's URL, where the person stops following
 }
 ```
+
+The app builds both URLs from `getAppUrl()` of `@elements/app` and the route
+its `index.ts` gives the thread page, and passes them as the third argument.
 
 The `onReplied` hook is called inside the transaction that adds the reply, so
 the app schedules a job there and the job sends the email after the
@@ -668,8 +776,9 @@ reference the hook leaves out for a person stays plain text for that person.
 
 `onReferenced(reference, from)` is called once for each reference of each
 post, when the post is added or when an edit adds the reference, inside the
-transaction that writes the post. `from` is `{ threadId, replyId, title, url,
-byUserId }`.
+transaction that writes the post. `from` is `{ threadId, replyId, title,
+byUserId }`, and `replyId` is null when the thread's own body holds the
+reference. The app writes the address of the post from the two ids.
 
 These two hooks connect the board to `@elements/community-issues`. The
 `references` hook asks the issues package about each `#number` in the text,
