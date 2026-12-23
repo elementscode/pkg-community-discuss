@@ -12,8 +12,8 @@ cannot run script in the page of the person who reads it.
 
 ## Integration
 
-Each example below is copied from the SaaS reference app, which builds with
-this package. Names that start with `#app/` are that app's own files.
+Each example below is copied from the SaaS scaffold, which builds with
+this package. Names that start with `#app/` are that scaffold's own files.
 
 ### Install
 
@@ -24,7 +24,7 @@ elements install @elements/community-discuss
 The build applies the package's one migration, which creates the
 `communityDiscuss` schema.
 
-### Config
+### Config Keys
 
 ```jsoc config.jsoc
 communityDiscuss: {
@@ -87,7 +87,7 @@ communityDiscuss.configure(config.communityDiscuss, {
 `mailIsOn` is the app's own switch. It returns `false` only while the app
 writes its demo data, so the demo's replies send no email.
 
-The `authorize` hook returns `true` to allow an action. The SaaS app keeps
+The `authorize` hook returns `true` to allow an action. The SaaS scaffold keeps
 one row for each action. Anyone reads, a signed-in person posts, and the
 people with the `employee` role moderate:
 
@@ -160,7 +160,7 @@ export function personOf(userId: string): Person | null {
 
 ### Routes
 
-The SaaS app routes the pages at `/community` on its customer site. The
+The SaaS scaffold routes the pages at `/community` on its customer site. The
 fixed paths are routed before the two that take a parameter. The categories
 page is for moderators, so the app routes it in its staff application and
 sends the package's own address for it there:
@@ -253,7 +253,7 @@ export default function route(req: Request, res: Response) {
 
 ### Menu
 
-The header of the SaaS app's public layout links to the discussions as
+The header of the SaaS scaffold's public layout links to the discussions as
 "Community", at `/community`. The discussions page links to the new thread
 page, the search and each category. The staff sidebar is the `AREAS` list of
 the app's `app/shared/templates/site-layout/index.ehtml`, and the categories
@@ -263,7 +263,7 @@ page is one entry of its Support area:
 { page: "support-categories", label: "Discussion Categories", href: "/b/support/categories", icon: "folder" },
 ```
 
-### Connections
+### Hooks
 
 **`@elements/auth`, through `authorize`, `currentUserId` and `user`.** The
 three functions are under Setup above.
