@@ -10,13 +10,18 @@ export interface CategoryData {
   title: string;
   path: string;
   id: string;
-  name: string;
   description: string | null;
 
-  /** Every category, for the tabs. */
+  /** The page's own URL, which the links to its other pages start with. */
+  href: string;
+
+  /** Whether a moderator archived the category. An archived category takes no new thread. */
+  archived: boolean;
+
+  /** Every category in use, for the tabs. */
   categories: { id: string; name: string; href: string }[];
 
-  /** The category's threads that are not removed: pinned first, then by latest activity. */
+  /** One page of the category's threads that are not removed: pinned first, then by latest activity. */
   threads: ThreadListItem[];
   paging: Paging;
   canPost: boolean;
@@ -29,9 +34,9 @@ export interface CategoryData {
 }
 
 /**
- * Loads the page of the category whose slug is `req.params.slug`. An app
- * routes it at `<path>/c/:slug`. It throws a NotFoundError when no category
- * has the slug.
+ * Loads the page of the category whose slug is `req.params.slug`: one page
+ * of its threads. An app routes it at `<path>/c/:slug`. The page number is
+ * `req.query.page`. It throws a NotFoundError when no category has the slug.
  *
  * @server
  */
@@ -42,22 +47,26 @@ export default function load(req: Request, res: Response): CategoryData {
   const canModerate = allowed(CommunityDiscussAction.Moderate, { operation: "moderate", categoryId: category.id });
   const filter = { categoryId: category.id, includeRemoved: canModerate };
   const here = `${options.path}/c/${category.slug}`;
-  const pages = paging(pageOf(req.query?.page), countThreads(filter), options.pageSize, (page) => {
-    return page > 1 ? `${here}?page=${page}` : here;
-  });
+  const pages = paging(pageOf(req.query?.page), countThreads(filter), options.pageSize);
+  const archived = category.archivedAt !== null;
+
+  const mayPost = !archived
+    && userId !== null
+    && allowed(CommunityDiscussAction.Post, { operation: "createThread", categoryId: category.id });
 
   return {
     title: category.name,
     path: options.path,
     id: category.id,
-    name: category.name,
     description: category.description,
+    href: here,
+    archived,
     categories: listCategories().map((each) => {
       return { id: each.id, name: each.name, href: `${options.path}/c/${each.slug}` };
     }),
     threads: threadListItems(listThreads({ ...filter, page: pages.page })),
     paging: pages,
-    canPost: userId !== null && allowed(CommunityDiscussAction.Post, { operation: "createThread", categoryId: category.id }),
+    canPost: mayPost,
     canModerate,
     signedIn: userId !== null,
     signInHref: `${options.signInPath}?next=${encodeURIComponent(here)}`,

@@ -340,6 +340,10 @@ export function recordThread(input: NewThread): Thread {
   const body = checkedBody(input.body, THREAD_BODY_LENGTH);
   const category = findCategory(input.categoryId);
 
+  if (category.archivedAt !== null) {
+    throw new ValidationError("An archived category takes no new thread.");
+  }
+
   return db.tx(() => {
     const thread = db.query<Thread>`
       insert into communityDiscuss.threads as t (

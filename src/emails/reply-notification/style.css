@@ -1,0 +1,28 @@
+/* A mail program reads no layers and no tokens, so every value is a raw px
+   or hex and every rule is plain. */
+
+/* The reply as its author wrote it, with its line breaks kept. */
+.community-discuss-reply-notification-text {
+  margin: 16px 0;
+  padding: 12px 16px;
+  border-left: 3px solid #d4d4d8;
+  background: #f4f4f5;
+  color: #27272a;
+  white-space: pre-wrap;
+}
+
+.community-discuss-reply-notification-button {
+  display: inline-block;
+  padding: 12px 20px;
+  border-radius: 6px;
+  background: #18181b;
+  color: #ffffff;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.community-discuss-reply-notification-why {
+  margin-top: 24px;
+  color: #71717a;
+  font-size: 13px;
+}

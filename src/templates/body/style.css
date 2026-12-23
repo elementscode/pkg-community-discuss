@@ -1,3 +1,5 @@
+@layer reset, tokens, base, components, templates, utilities, overrides;
+
 @layer templates {
   /* The text of a post, a step smaller than an article's, as a comment is. */
   .community-discuss-body {

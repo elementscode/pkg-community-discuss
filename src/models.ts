@@ -97,6 +97,9 @@ export interface Category {
   slug: string;
   description: string | null;
   position: number;
+
+  /** When a moderator archived it, or null for a category in use. */
+  archivedAt: Date | null;
 }
 
 /** A category to add, or with an id, the changes to a category. */
@@ -329,17 +332,52 @@ export interface SearchHit {
   excerpt: string;
 }
 
-/** The pages of a list. */
+/** The pages of a list: the page shown, from 1, how many pages there are, and how many rows in all. */
 export interface Paging {
   page: number;
   pageCount: number;
   total: number;
+}
 
-  /** The URL of the previous page, or "" on the first. */
-  previousHref: string;
+/** The URL of a page of a list. base is the list's URL, with its query when it has one. */
+export function pageHref(base: string, page: number): string {
+  if (page <= 1) {
+    return base;
+  }
 
-  /** The URL of the next page, or "" on the last. */
-  nextHref: string;
+  return `${base}${base.includes("?") ? "&" : "?"}page=${page}`;
+}
+
+/**
+ * What the `ReplyNotificationBody` email template shows: one reply, for a
+ * person who follows its thread. `replyNotificationData` returns it.
+ */
+export interface ReplyNotificationData {
+  /** A subject line for the email: "New reply in" and the thread's title. */
+  subject: string;
+  threadTitle: string;
+
+  /** The name of the person who wrote the reply. */
+  authorName: string;
+
+  /** The start of the reply as its author wrote it, at most 600 characters. */
+  excerpt: string;
+
+  /** The URL of the reply on the thread's page. */
+  replyUrl: string;
+
+  /** The URL of the thread's page, where the person stops following. */
+  threadUrl: string;
+}
+
+/** A category as the categories page lists it. */
+export interface CategoryRow {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  archived: boolean;
+  threadCount: number;
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

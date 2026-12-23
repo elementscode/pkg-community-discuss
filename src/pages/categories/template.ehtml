@@ -1,0 +1,189 @@
+import "./style.css";
+import "../../templates/page-head/style.css";
+import type { CategoriesData } from "./index";
+import { Badge } from "@elements/ui/badge";
+import { Button } from "@elements/ui/button";
+import { Field } from "@elements/ui/field";
+import { FormSection } from "@elements/ui/form-section";
+import { Icon } from "@elements/ui/icon";
+import { Input } from "@elements/ui/input";
+import { PageHeader } from "@elements/ui/page-header";
+import { Table, TableCell, TableHead } from "@elements/ui/table";
+import { TableFrame } from "@elements/ui/table-frame";
+import type { CategoryRow } from "../../models";
+import { archiveCategory, moveCategory, refreshCategories, saveCategory } from "../../rpc";
+
+/** The categories as the page holds them. A write puts the list it returns here. */
+interface View {
+  rows: CategoryRow[];
+}
+
+/** The category in the form. An empty id is a category to add. */
+interface CategoryForm {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+}
+
+/** What is being sent, such as "save" or "move:<id>", and what the last write answered when it failed. */
+interface Ui {
+  busy: string;
+  error: string;
+  formError: string;
+}
+
+function clear(form: CategoryForm, ui: Ui): void {
+  form.id = "";
+  form.name = "";
+  form.slug = "";
+  form.description = "";
+  ui.formError = "";
+}
+
+/* Puts a category in the form. Saving it keeps its address. */
+function startRename(form: CategoryForm, ui: Ui, row: CategoryRow): void {
+  form.id = row.id;
+  form.name = row.name;
+  form.slug = row.slug;
+  form.description = row.description ?? "";
+  ui.formError = "";
+}
+
+function onSave(view: View, form: CategoryForm, ui: Ui): void {
+  ui.busy = "save";
+  ui.formError = "";
+
+  try {
+    if (form.id === "") {
+      saveCategory({ name: form.name, description: form.description, position: view.rows.length + 1 });
+    } else {
+      saveCategory({ id: form.id, name: form.name, slug: form.slug, description: form.description });
+    }
+
+    view.rows = refreshCategories();
+    clear(form, ui);
+  } catch (err) {
+    ui.formError = (err as Error).message;
+  }
+
+  ui.busy = "";
+}
+
+function onMove(view: View, ui: Ui, row: CategoryRow, by: -1 | 1): void {
+  ui.busy = `move:${by}:${row.id}`;
+  ui.error = "";
+
+  try {
+    view.rows = moveCategory(row.id, by);
+  } catch (err) {
+    ui.error = (err as Error).message;
+  }
+
+  ui.busy = "";
+}
+
+function onArchive(view: View, ui: Ui, row: CategoryRow): void {
+  ui.busy = `archive:${row.id}`;
+  ui.error = "";
+
+  try {
+    view.rows = archiveCategory(row.id, !row.archived);
+  } catch (err) {
+    ui.error = (err as Error).message;
+  }
+
+  ui.busy = "";
+}
+
+<Categories (
+  data: CategoriesData,
+  private view: View = { rows: data.categories },
+  private form: CategoryForm = { id: "", name: "", slug: "", description: "" },
+  private ui: Ui = { busy: "", error: "", formError: "" },
+)>
+  <div class="community-discuss-page community-discuss-categories-page stack is-lg">
+    <PageHeader
+      title={data.title}
+      description="The groups a thread is posted in, in the order the tabs list them."
+      backHref={data.path}
+      backText="Discussions"
+    />
+
+    <TableFrame
+      total={view.rows.length === 0 ? 0 : undefined}
+      emptyTitle="No categories yet"
+      emptyDescription="Add the first category with the form under this list."
+    >
+      <Table label="Categories">
+        <table>
+          <thead>
+            <tr>
+              <TableHead>Name</TableHead>
+              <TableHead>Description</TableHead>
+              <TableHead align="end">Threads</TableHead>
+              <TableHead align="end">Actions</TableHead>
+            </tr>
+          </thead>
+          <tbody>
+            <tr e:for={row of view.rows}>
+              <TableCell>
+                <a href={`${data.path}/c/${row.slug}`}>{row.name}</a>
+                <Badge e:if={row.archived} variant="neutral">Archived</Badge>
+              </TableCell>
+              <TableCell>{row.description ?? ""}</TableCell>
+              <TableCell align="end">{row.threadCount}</TableCell>
+              <TableCell align="end">
+                <span class="community-discuss-categories-actions">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-label={`Move ${row.name} up`}
+                    disabled={view.rows[0].id === row.id}
+                    loading={ui.busy === `move:-1:${row.id}`}
+                    onclick={() => onMove(view, ui, row, -1)}
+                  ><Icon name="arrow-up" /></Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-label={`Move ${row.name} down`}
+                    disabled={view.rows[view.rows.length - 1].id === row.id}
+                    loading={ui.busy === `move:1:${row.id}`}
+                    onclick={() => onMove(view, ui, row, 1)}
+                  ><Icon name="arrow-down" /></Button>
+                  <Button size="sm" onclick={() => startRename(form, ui, row)}>Rename</Button>
+                  <Button
+                    size="sm"
+                    class="community-discuss-categories-toggle"
+                    loading={ui.busy === `archive:${row.id}`}
+                    onclick={() => onArchive(view, ui, row)}
+                  >{row.archived ? "Restore" : "Archive"}</Button>
+                </span>
+              </TableCell>
+            </tr>
+          </tbody>
+        </table>
+      </Table>
+    </TableFrame>
+
+    <p class="community-discuss-categories-error" role="alert">{ui.error}</p>
+
+    <form onsubmit={() => onSave(view, form, ui)}>
+      <FormSection
+        title={form.id === "" ? "Add a category" : "Rename a category"}
+        description="A renamed category keeps its address, so links to it keep working."
+      >
+        <Field label="Name" error={ui.formError}>
+          <Input name="name" value={form.name} maxlength={80} required />
+        </Field>
+
+        <Field label="Description">
+          <Input name="description" value={form.description} maxlength={200} />
+        </Field>
+
+        <Button slot="footer" type="submit" variant="primary" loading={ui.busy === "save"}>Save</Button>
+        <Button slot="footer" variant="ghost" disabled={form.id === ""} onclick={() => clear(form, ui)}>Cancel</Button>
+      </FormSection>
+    </form>
+  </div>
+</Categories>

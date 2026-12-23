@@ -3,10 +3,12 @@ import "../../templates/page-head/style.css";
 import type { NewThreadData } from "./index";
 import { redirect } from "@elements/app";
 import { Button, ButtonLink } from "@elements/ui/button";
+import { Empty } from "@elements/ui/empty";
 import { Field } from "@elements/ui/field";
-import { Icon } from "@elements/ui/icon";
+import { FormFooter, FormSection } from "@elements/ui/form-section";
 import { Input } from "@elements/ui/input";
 import { NativeSelect } from "@elements/ui/native-select";
+import { PageHeader } from "@elements/ui/page-header";
 import { Textarea } from "@elements/ui/textarea";
 import { createThread } from "../../rpc";
 
@@ -49,36 +51,40 @@ function onPost(form: ThreadForm): void {
   },
 )>
   <div class="community-discuss-page community-discuss-new">
-    <p class="community-discuss-back"><a href={data.path}><Icon name="chevron-left" size={14} /> Discussions</a></p>
+    <PageHeader title={data.title} backHref={data.path} backText="Discussions" />
 
-    <h1>New thread</h1>
-
-    <p e:if={data.categories.length === 0} class="community-discuss-new-none">
-      There is no category to post in yet. A moderator adds the first one.
-    </p>
+    <Empty
+      e:if={data.categories.length === 0}
+      title="There is no category to post in yet."
+      description="A moderator adds the first one."
+      class="flex-none"
+    />
 
     <form e:else class="community-discuss-new-form" onsubmit={() => onPost(form)}>
-      <Field label="Category">
-        <NativeSelect
-          name="categoryId"
-          value={form.categoryId}
-          options={data.categories.map((category) => ({ value: category.id, label: category.name }))}
-        />
-      </Field>
+      <FormSection class="community-discuss-new-wide">
+        <Field label="Category">
+          <NativeSelect
+            name="categoryId"
+            value={form.categoryId}
+            options={data.categories.map((category) => ({ value: category.id, label: category.name }))}
+          />
+        </Field>
 
-      <Field label="Title">
-        <Input name="title" value={form.title} maxlength={300} placeholder="What is it about?" required autoFocus />
-      </Field>
+        <Field label="Title">
+          <Input name="title" value={form.title} maxlength={300} placeholder="What is it about?" required autoFocus />
+        </Field>
 
-      <Field label="Body" description="Markdown works: **bold**, lists, links and code.">
-        <Textarea name="body" value={form.body} rows={10} maxRows={30} placeholder="Write the details" />
-      </Field>
+        <Field label="Body" description="Markdown works: **bold**, lists, links and code.">
+          <Textarea name="body" value={form.body} rows={10} maxRows={30} placeholder="Write the details" />
+        </Field>
+      </FormSection>
 
-      <div class="community-discuss-new-actions">
+      <FormFooter class="community-discuss-new-wide">
         <Button type="submit" variant="primary" loading={form.saving}>Post thread</Button>
         <ButtonLink href={data.path} variant="ghost">Cancel</ButtonLink>
-        <p class="community-discuss-new-error" role="alert">{form.error}</p>
-      </div>
+      </FormFooter>
+
+      <p class="community-discuss-new-error" role="alert">{form.error}</p>
     </form>
   </div>
 </NewThread>

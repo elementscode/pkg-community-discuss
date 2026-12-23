@@ -1,16 +1,17 @@
 import "./style.css";
 import { Icon } from "@elements/ui/icon";
 import { Input } from "@elements/ui/input";
+import { InputGroup, InputGroupAddon } from "@elements/ui/input-group";
+import { Tabs, TabsList, TabsTriggerLink } from "@elements/ui/tabs";
+import { ToolbarForm } from "@elements/ui/toolbar";
 
-// PageHead: the top of a list page. The heading with the page's main button
-// beside it, a line under it, and the search box. The button goes in the
-// default slot.
+// PageHead: the row under a list page's PageHeader. The search box, which
+// sends its words to `<path>/search`, then every category as a tab after
+// one for all threads. It goes in the default slot of the PageHeader.
 //
-//   <PageHead title="Discussions" lede="..." path={data.path}>
-//     <ButtonLink href={`${data.path}/new`} variant="primary">New thread</ButtonLink>
-//   </PageHead>
-//
-// CategoryTabs: every category as a tab, after one for all threads.
+//   <PageHeader title={data.title}>
+//     <PageHead path={data.path} tabs={data.categories} />
+//   </PageHeader>
 
 export interface CategoryTab {
   id: string;
@@ -19,44 +20,31 @@ export interface CategoryTab {
 }
 
 <PageHead (
-  title: string,
-  lede: string = "",
-
-  /* The discussions path. The search box sends its words to `<path>/search`. */
+  /* The discussions path. */
   path: string,
 
   /* The words already searched for, on the search page. */
   query: string = "",
-)>
-  <header class="community-discuss-head">
-    <div class="community-discuss-head-row">
-      <h1 class="community-discuss-head-title">{title}</h1>
-      <div class="community-discuss-head-actions"><slot/></div>
-    </div>
 
-    <p e:if={lede !== ""} class="community-discuss-head-lede">{lede}</p>
-
-    <form class="community-discuss-search" method="get" action={`${path}/search`} role="search">
-      <Icon name="search" class="community-discuss-search-icon" />
-      <Input type="search" name="q" value={query} placeholder="Search threads and replies" aria-label="Search threads and replies" />
-    </form>
-  </header>
-</PageHead>
-
-<CategoryTabs (
-  tabs: CategoryTab[],
-  path: string,
+  /* The categories. With none, the row is the search box alone. */
+  tabs: CategoryTab[] = [],
 
   /* The id of the category whose page this is, or "" on the page of all threads. */
   active: string = "",
 )>
-  <nav e:if={tabs.length > 0} class="tab-list community-discuss-tabs" aria-label="Categories">
-    <a class={["tab", active === "" && "is-active"]} aria-current={active === "" ? "page" : undefined} href={path}>All</a>
-    <a
-      e:for={tab of tabs}
-      class={["tab", active === tab.id && "is-active"]}
-      aria-current={active === tab.id ? "page" : undefined}
-      href={tab.href}
-    >{tab.name}</a>
-  </nav>
-</CategoryTabs>
+  <div class="community-discuss-head">
+    <ToolbarForm class="community-discuss-search" action={`${path}/search`} label="Search threads and replies">
+      <InputGroup slot="search">
+        <Input type="search" name="q" value={query} placeholder="Search threads and replies" aria-label="Search threads and replies" />
+        <InputGroupAddon><Icon name="search" /></InputGroupAddon>
+      </InputGroup>
+    </ToolbarForm>
+
+    <Tabs e:if={tabs.length > 0} value={active === "" ? "all" : active}>
+      <TabsList label="Categories" class="community-discuss-tabs">
+        <TabsTriggerLink value="all" href={path}>All</TabsTriggerLink>
+        <TabsTriggerLink e:for={tab of tabs} value={tab.id} href={tab.href}>{tab.name}</TabsTriggerLink>
+      </TabsList>
+    </Tabs>
+  </div>
+</PageHead>

@@ -1,15 +1,15 @@
 import "./style.css";
 import type { SearchData } from "./index";
-import { Icon } from "@elements/ui/icon";
-import { countText } from "../../models";
+import { PageHeader } from "@elements/ui/page-header";
+import { countText, pageHref } from "../../models";
 import { PageHead } from "../../templates/page-head";
 import { Pager } from "../../templates/thread-list";
 
 <Search (data: SearchData)>
   <div class="community-discuss-page community-discuss-search-page">
-    <p class="community-discuss-back"><a href={data.path}><Icon name="chevron-left" size={14} /> Discussions</a></p>
-
-    <PageHead title="Search" path={data.path} query={data.query} />
+    <PageHeader title={data.title} backHref={data.path} backText="Discussions">
+      <PageHead path={data.path} query={data.query} />
+    </PageHeader>
 
     <p e:if={data.query !== ""} class="community-discuss-search-found">
       {data.found} for <strong>{data.query}</strong>
@@ -33,6 +33,6 @@ import { Pager } from "../../templates/thread-list";
       No thread or reply has those words. Try fewer words or another spelling.
     </p>
 
-    <Pager paging={data.paging} />
+    <Pager paging={data.paging} href={(page: number) => pageHref(data.href, page)} />
   </div>
 </Search>

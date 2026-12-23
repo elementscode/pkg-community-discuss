@@ -1,3 +1,5 @@
+@layer reset, tokens, base, components, templates, utilities, overrides;
+
 @layer templates {
   .community-discuss-list {
     display: flex;
@@ -93,35 +95,8 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .community-discuss-list-empty {
-    margin: 0;
-    padding: var(--space-8) 0;
-    color: var(--ink-dim);
-    font-size: 0.9375rem;
-  }
-
-  /* Newer on the left, older on the right, the page between them. An empty
-     slot keeps the page centered on the first and last pages. */
   .community-discuss-pager {
-    display: grid;
-    grid-template-columns: 1fr auto 1fr;
-    align-items: center;
-    gap: var(--space-3);
     margin-top: var(--space-6);
-  }
-
-  .community-discuss-pager > :first-child {
-    justify-self: start;
-  }
-
-  .community-discuss-pager > :last-child {
-    justify-self: end;
-  }
-
-  .community-discuss-pager-page {
-    color: var(--ink-dim);
-    font-size: 0.8125rem;
-    font-variant-numeric: tabular-nums;
   }
 
   /* On a phone the line under a title wraps, so the dots between its parts

@@ -1,0 +1,25 @@
+@layer reset, tokens, base, components, templates, utilities, overrides;
+
+@layer templates {
+  /* The buttons of one row, on one line at the row's end. */
+  .community-discuss-categories-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+
+  /* Archive and Restore are one width, so the row's buttons stay where
+     they are when a category is archived. */
+  .community-discuss-categories-actions .community-discuss-categories-toggle {
+    min-width: 5.5rem;
+  }
+
+  /* The error of a row's button has its line whether or not there is one,
+     so the form under it never moves. */
+  .community-discuss-categories-error {
+    min-height: 1.5em;
+    margin: 0;
+    color: var(--danger-ink);
+    font-size: var(--text-sm);
+  }
+}

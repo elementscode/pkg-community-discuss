@@ -54,9 +54,7 @@ export default function load(req: Request, res: Response): DiscussionsData {
   const options = discussOptions();
   const canModerate = allowed(CommunityDiscussAction.Moderate, { operation: "moderate" });
   const filter = { includeRemoved: canModerate };
-  const pages = paging(pageOf(req.query?.page), countThreads(filter), options.pageSize, (page) => {
-    return page > 1 ? `${options.path}?page=${page}` : options.path;
-  });
+  const pages = paging(pageOf(req.query?.page), countThreads(filter), options.pageSize);
 
   const now = new Date();
 

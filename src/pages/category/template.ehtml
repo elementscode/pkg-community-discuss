@@ -1,21 +1,24 @@
 import type { CategoryData } from "./index";
+import { Badge } from "@elements/ui/badge";
 import { ButtonLink } from "@elements/ui/button";
 import { Icon } from "@elements/ui/icon";
-import { CategoryTabs, PageHead } from "../../templates/page-head";
+import { PageHeader } from "@elements/ui/page-header";
+import { pageHref } from "../../models";
+import { PageHead } from "../../templates/page-head";
 import { Pager, ThreadList } from "../../templates/thread-list";
 
 <Category (data: CategoryData)>
   <div class="community-discuss-page community-discuss-category-page">
-    <PageHead title={data.name} lede={data.description ?? ""} path={data.path}>
-      <ButtonLink e:if={data.canPost} href={data.newHref} variant="primary">
+    <PageHeader title={data.title} description={data.description ?? ""}>
+      <Badge e:if={data.archived} slot="badge" variant="neutral">Archived</Badge>
+      <ButtonLink e:if={data.canPost} slot="actions" href={data.newHref} variant="primary">
         <Icon name="plus" /> New thread
       </ButtonLink>
-      <ButtonLink e:if={!data.signedIn} href={data.signInHref} variant="primary">Sign in to post</ButtonLink>
-    </PageHead>
-
-    <CategoryTabs tabs={data.categories} path={data.path} active={data.id} />
+      <ButtonLink e:if={!data.signedIn} slot="actions" href={data.signInHref} variant="primary">Sign in to post</ButtonLink>
+      <PageHead path={data.path} tabs={data.categories} active={data.id} />
+    </PageHeader>
 
     <ThreadList threads={data.threads} empty="No threads in this category yet." showCategory={false} />
-    <Pager paging={data.paging} />
+    <Pager paging={data.paging} href={(page: number) => pageHref(data.href, page)} />
   </div>
 </Category>

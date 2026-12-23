@@ -1,5 +1,5 @@
 import { NotFoundError, ValidationError, db, sql } from "@elements/app";
-import { Category, CategoryWithCounts, NewCategory, slugify } from "./models";
+import { Category, CategoryRow, CategoryWithCounts, NewCategory, slugify } from "./models";
 
 function categoryColumns() {
   return sql`
@@ -8,17 +8,19 @@ function categoryColumns() {
     c.name,
     c.slug,
     c.description,
-    c.position
+    c.position,
+    c.archivedAt
   `;
 }
 
 /**
- * Every category in its listed order, with the number of its threads that
- * are not removed and the instant of the latest activity in them.
+ * The categories in their listed order, with the number of each one's
+ * threads that are not removed and the instant of the latest activity in
+ * them. Archived categories are left out unless includeArchived is true.
  *
  * @server
  */
-export function listCategories(): CategoryWithCounts[] {
+export function listCategories(includeArchived: boolean = false): CategoryWithCounts[] {
   return db.query<CategoryWithCounts>`
     select
       ${categoryColumns()},
@@ -37,10 +39,32 @@ export function listCategories(): CategoryWithCounts[] {
           and t.removedAt is null
       ) as lastActivityAt
     from communityDiscuss.categories c
+    where
+      ${includeArchived}::boolean
+      or c.archivedAt is null
     order by
       c.position,
-      c.name
+      c.name,
+      c.id
   `.all();
+}
+
+/**
+ * Every category, archived ones included, as the categories page lists them.
+ *
+ * @server
+ */
+export function categoryRows(): CategoryRow[] {
+  return listCategories(true).map((category) => {
+    return {
+      id: category.id,
+      name: category.name,
+      slug: category.slug,
+      description: category.description,
+      archived: category.archivedAt !== null,
+      threadCount: category.threadCount,
+    };
+  });
 }
 
 /**
@@ -151,6 +175,38 @@ export function recordCategory(input: NewCategory): Category {
       returning ${categoryColumns()}
     `.firstOrThrow();
   });
+}
+
+/**
+ * Archives a category, or with false puts it back in use, with no access
+ * check. An archived category keeps its threads and its page, takes no new
+ * thread, and is left out of the tabs and of the new thread page.
+ *
+ * @server
+ */
+export function setCategoryArchived(id: string, archived: boolean): Category {
+  return db.query<Category>`
+    update communityDiscuss.categories c
+    set archivedAt = case when ${archived}::boolean then coalesce(c.archivedAt, now()) else null end
+    where c.id = ${findCategory(id).id}
+    returning ${categoryColumns()}
+  `.firstOrThrow();
+}
+
+/**
+ * Lists the categories in the order of the ids given, with no access check:
+ * the first id gets position 1, the second position 2. A category whose id
+ * is not given keeps its position.
+ *
+ * @server
+ */
+export function reorderCategories(ids: string[]): void {
+  db.query`
+    update communityDiscuss.categories c
+    set position = wanted.place
+    from unnest(${ids}::text[]) with ordinality as wanted (id, place)
+    where c.id::text = wanted.id
+  `;
 }
 
 /**

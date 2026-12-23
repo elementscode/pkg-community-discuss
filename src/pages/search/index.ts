@@ -9,6 +9,9 @@ export interface SearchData {
   title: string;
   path: string;
 
+  /** The page's own URL with the words searched for, which the links to its other pages start with. */
+  href: string;
+
   /** The words searched for, or "" before a search. */
   query: string;
 
@@ -32,14 +35,14 @@ export default function load(req: Request, res: Response): SearchData {
   const asked = pageOf(req.query?.page);
   const result = searchThreads(query, asked, options.pageSize);
   const items = threadListItems(result.rows);
-  const here = `${options.path}/search?q=${encodeURIComponent(query)}`;
 
   return {
     title: query === "" ? "Search" : `Search: ${query}`,
     path: options.path,
+    href: `${options.path}/search?q=${encodeURIComponent(query)}`,
     query,
     found: query === "" ? "" : countText(result.total, "thread", "threads"),
     hits: items.map((thread, index) => ({ thread, excerpt: result.rows[index].excerpt })),
-    paging: paging(asked, result.total, options.pageSize, (page) => (page > 1 ? `${here}&page=${page}` : here)),
+    paging: paging(asked, result.total, options.pageSize),
   };
 }

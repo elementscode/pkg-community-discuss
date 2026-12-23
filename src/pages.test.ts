@@ -1,5 +1,5 @@
 import { NotFoundError, test, assert, equal, throws, db } from "@elements/app";
-import { ReactionKind } from "./models";
+import { ReactionKind, pageHref } from "./models";
 import categoryLoad from "./pages/category";
 import { Category } from "./pages/category/template";
 import discussionsLoad from "./pages/discussions";
@@ -61,6 +61,11 @@ function board() {
   `;
 
   return { general, help, welcome, deploy, colors, top, nested };
+}
+
+/* The first page of the discussions page as HTML, for whoever is configured. */
+function discussionsPage(): string {
+  return new Discussions({ data: discussionsLoad(request(), RESPONSE) }).toHtml().replace(MARKERS, "");
 }
 
 function recordedHelp() {
@@ -200,8 +205,10 @@ test("pages", () => {
     const paged = discussionsLoad(request({}, { page: "2" }), RESPONSE);
 
     equal(paged.threads.map((each) => each.title), ["Theme colors"]);
-    equal(paged.paging, { page: 2, pageCount: 2, total: 3, previousHref: "/d", nextHref: "" });
-    equal(discussionsLoad(request(), RESPONSE).paging.nextHref, "/d?page=2");
+    equal(paged.paging, { page: 2, pageCount: 2, total: 3 });
+    equal(pageHref("/d", 1), "/d");
+    equal(pageHref("/d", 2), "/d?page=2");
+    equal(pageHref("/d/search?q=logs", 2), "/d/search?q=logs&page=2");
     equal(discussionsLoad(request({}, { page: "99" }), RESPONSE).paging.page, 2);
     equal(discussionsLoad(request({}, { page: "x" }), RESPONSE).paging.page, 1);
 
@@ -209,7 +216,12 @@ test("pages", () => {
 
     assert(page.includes("Sign in to post"), "a visitor is offered the sign-in page");
     assert(!page.includes("New thread"), "a visitor is not offered a new thread");
-    assert(new Discussions({ data: paged }).toHtml().replace(MARKERS, "").includes("Page 2 of 2"), "the pager names the page");
+
+    const second = new Discussions({ data: paged }).toHtml().replace(MARKERS, "");
+
+    assert(second.includes("Page 2 of 2"), "the pager names the page");
+    assert(links(second).includes("/d"), "the pager links to the first page");
+    assert(links(discussionsPage()).includes("/d?page=2"), "the pager links to the next page");
     equal(made.welcome.title, "Welcome");
   });
 

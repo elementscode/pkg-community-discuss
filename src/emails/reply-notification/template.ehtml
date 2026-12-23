@@ -1,0 +1,30 @@
+import "./style.css";
+import type { ReplyNotificationData } from "../../models";
+
+// ReplyNotificationBody: the body of the email a person who follows a thread
+// gets when somebody replies to it. It has no <html>: the app's email
+// template holds the <html>, the <body class="email"> and its own header
+// and footer, and puts this template inside them.
+//
+//   /** @email */
+//   <html (data: ReplyNotificationData)>
+//     <body class="email">
+//       <div class="email-wrap">
+//         <ReplyNotificationBody {data} />
+//       </div>
+//     </body>
+//   </html>
+//
+// data is what replyNotificationData(reply, thread) returns.
+
+<ReplyNotificationBody (data: ReplyNotificationData)>
+  <div class="community-discuss-reply-notification">
+    <h1>{data.authorName} replied to {data.threadTitle}</h1>
+    <p class="community-discuss-reply-notification-text">{data.excerpt}</p>
+    <p><a class="community-discuss-reply-notification-button" href={data.replyUrl}>Read the reply</a></p>
+    <p class="community-discuss-reply-notification-why">
+      You get this email because you follow this thread. To stop, open
+      <a href={data.threadUrl}>the thread</a> and press Following.
+    </p>
+  </div>
+</ReplyNotificationBody>

@@ -79,7 +79,8 @@ export function searchThreads(words: string, page: number = 1, pageSize: number 
     join (${threadSummaries()}) s on s.id = strongest.threadId
     order by
       strongest.rank desc,
-      s.lastActivityAt desc
+      s.lastActivityAt desc,
+      s.id desc
     limit ${pageSize}
     offset ${offset}
   `.all();

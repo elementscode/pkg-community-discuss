@@ -1,6 +1,16 @@
 export { configure, DiscussHooks, DiscussOptions } from "./configure";
 export * from "./models";
-export { deleteCategory, findCategory, findCategoryBySlug, listCategories, recordCategory } from "./categories";
+export {
+  categoryRows,
+  deleteCategory,
+  findCategory,
+  findCategoryBySlug,
+  listCategories,
+  recordCategory,
+  reorderCategories,
+  setCategoryArchived,
+} from "./categories";
+export { replyNotificationData } from "./notifications";
 export {
   countThreads,
   findReply,
@@ -28,14 +38,17 @@ export { reactionCounts, toggleReaction } from "./reactions";
 export { SearchResult, SearchRow, searchThreads } from "./search";
 export {
   ThreadState,
+  archiveCategory,
   createThread,
   editReply,
   editThread,
   followThread,
   lockThread,
+  moveCategory,
   pinThread,
   postReply,
   react,
+  refreshCategories,
   refreshThread,
   removeCategory,
   removePost,

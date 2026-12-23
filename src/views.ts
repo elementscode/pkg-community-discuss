@@ -206,17 +206,14 @@ export function replyPost(row: Reply, author: Person, viewerUserId: string | nul
   };
 }
 
-/** The pages of a list. hrefOf gives the URL of a page. */
-export function paging(page: number, total: number, pageSize: number, hrefOf: (page: number) => string): Paging {
+/** The pages of a list. A page past the last one is the last one. */
+export function paging(page: number, total: number, pageSize: number): Paging {
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
-  const current = Math.min(Math.max(1, page), pageCount);
 
   return {
-    page: current,
+    page: Math.min(Math.max(1, page), pageCount),
     pageCount,
     total,
-    previousHref: current > 1 ? hrefOf(current - 1) : "",
-    nextHref: current < pageCount ? hrefOf(current + 1) : "",
   };
 }
 

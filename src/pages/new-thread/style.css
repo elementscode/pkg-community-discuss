@@ -1,34 +1,17 @@
+@layer reset, tokens, base, components, templates, utilities, overrides;
+
 @layer templates {
-  .community-discuss-new h1 {
-    margin: 0 0 var(--space-6);
+  /* The fields are as wide as the column, so the body has room to write in. */
+  .community-discuss-new-form .community-discuss-new-wide {
+    --form-section-fields: 100%;
   }
 
-  .community-discuss-new-form {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-4);
-  }
-
-  .community-discuss-new-form input,
-  .community-discuss-new-form textarea {
-    width: 100%;
-  }
-
-  .community-discuss-new-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2);
-    min-height: var(--control-height);
-  }
-
+  /* The error has its line whether or not there is one, so the buttons
+     never move when it appears. */
   .community-discuss-new-error {
-    margin: 0 0 0 var(--space-2);
+    min-height: 1.5em;
+    margin: var(--space-2) 0 0;
     color: var(--danger-ink);
     font-size: var(--text-sm);
-  }
-
-  .community-discuss-new-none {
-    color: var(--ink-soft);
   }
 }

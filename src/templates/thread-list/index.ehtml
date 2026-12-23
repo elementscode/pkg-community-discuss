@@ -1,7 +1,8 @@
 import "./style.css";
 import { Badge } from "@elements/ui/badge";
-import { ButtonLink } from "@elements/ui/button";
+import { Empty } from "@elements/ui/empty";
 import { Icon } from "@elements/ui/icon";
+import { Pagination } from "@elements/ui/pagination";
 import type { Paging, ThreadListItem } from "../../models";
 import { countText } from "../../models";
 
@@ -10,7 +11,7 @@ import { countText } from "../../models";
 // and who replied last. A click anywhere on a row opens its thread.
 //
 //   <ThreadList threads={data.threads} empty="No threads yet." />
-//   <Pager paging={data.paging} />
+//   <Pager paging={data.paging} href={(page: number) => pageUrl(data, page)} />
 
 <ThreadList (
   threads: ThreadListItem[],
@@ -46,22 +47,22 @@ import { countText } from "../../models";
       </p>
     </article>
 
-    <p e:if={threads.length === 0} class="community-discuss-list-empty">{empty}</p>
+    <Empty e:if={threads.length === 0} title={empty} class="flex-none" />
   </div>
 </ThreadList>
 
-<Pager (paging: Paging)>
-  <nav e:if={paging.pageCount > 1} class="community-discuss-pager" aria-label="Pages">
-    <ButtonLink e:if={paging.previousHref !== ""} href={paging.previousHref} size="sm">
-      <Icon name="chevron-left" /> Newer
-    </ButtonLink>
-    <span e:else class="community-discuss-pager-gap"></span>
-
-    <span class="community-discuss-pager-page">Page {paging.page} of {paging.pageCount}</span>
-
-    <ButtonLink e:if={paging.nextHref !== ""} href={paging.nextHref} size="sm">
-      Older <Icon name="chevron-right" />
-    </ButtonLink>
-    <span e:else class="community-discuss-pager-gap"></span>
-  </nav>
+// Pager: the pages of a list as links, newer pages first. A list of one
+// page has no pager. href returns the URL of a page number.
+<Pager (paging: Paging, href: (page: number) => string)>
+  <Pagination
+    class="community-discuss-pager"
+    page={paging.page}
+    total={paging.pageCount}
+    {href}
+    numbers={false}
+    previousText="Newer"
+    nextText="Older"
+    label="Pages"
+    hideWithOnePage
+  />
 </Pager>

@@ -1,8 +1,15 @@
 import { ForbiddenError, NotFoundError } from "@elements/app";
-import { deleteCategory, findCategory, recordCategory } from "./categories";
+import {
+  categoryRows,
+  deleteCategory,
+  findCategory,
+  recordCategory,
+  reorderCategories,
+  setCategoryArchived,
+} from "./categories";
 import { allowed, authorize, authorizePoster, discussOptions } from "./configure";
 import { announceChange } from "./live";
-import { Category, CommunityDiscussAction, NewCategory, Post, ReactionKind, REACTION_KINDS, Thread } from "./models";
+import { Category, CategoryRow, CommunityDiscussAction, NewCategory, Post, ReactionKind, REACTION_KINDS, Thread } from "./models";
 import { toggleReaction } from "./reactions";
 import {
   findReply,
@@ -322,4 +329,54 @@ export function saveCategory(input: NewCategory): Category {
 export function removeCategory(categoryId: string): void {
   authorizePoster(CommunityDiscussAction.Moderate, { operation: "removeCategory", categoryId });
   deleteCategory(categoryId);
+}
+
+/**
+ * Every category, archived ones included, as the categories page lists
+ * them. The page calls it after it saves a category. A moderator can.
+ *
+ * @rpc
+ */
+export function refreshCategories(): CategoryRow[] {
+  authorizePoster(CommunityDiscussAction.Moderate, { operation: "refreshCategories" });
+
+  return categoryRows();
+}
+
+/**
+ * Archives a category, or with false puts it back in use, and returns
+ * every category. A moderator can.
+ *
+ * @rpc
+ */
+export function archiveCategory(categoryId: string, archived: boolean): CategoryRow[] {
+  authorizePoster(CommunityDiscussAction.Moderate, { operation: "archiveCategory", categoryId });
+  setCategoryArchived(categoryId, archived);
+
+  return categoryRows();
+}
+
+/**
+ * Moves a category one place earlier in the list with -1, or one place
+ * later with 1, and returns every category in the new order. A category at
+ * the end of the list stays where it is. A moderator can.
+ *
+ * @rpc
+ */
+export function moveCategory(categoryId: string, by: -1 | 1): CategoryRow[] {
+  authorizePoster(CommunityDiscussAction.Moderate, { operation: "moveCategory", categoryId });
+
+  const ids = categoryRows().map((row) => row.id);
+  const from = ids.indexOf(findCategory(categoryId).id);
+  const to = from + (by === -1 ? -1 : 1);
+
+  if (to >= 0 && to < ids.length) {
+    const moved = ids[from];
+
+    ids[from] = ids[to];
+    ids[to] = moved;
+    reorderCategories(ids);
+  }
+
+  return categoryRows();
 }

@@ -1,20 +1,24 @@
 import { AuthError, ForbiddenError, NotFoundError, test, assert, equal, throws } from "@elements/app";
 import { configure } from "./configure";
 import { CommunityDiscussAction, DiscussRequest, ReactionKind } from "./models";
+import categoriesLoad from "./pages/categories";
 import categoryLoad from "./pages/category";
 import discussionsLoad from "./pages/discussions";
 import newThreadLoad from "./pages/new-thread";
 import searchLoad from "./pages/search";
 import threadLoad from "./pages/thread";
 import {
+  archiveCategory,
   createThread,
   editReply,
   editThread,
   followThread,
   lockThread,
+  moveCategory,
   pinThread,
   postReply,
   react,
+  refreshCategories,
   refreshThread,
   removeCategory,
   removePost,
@@ -72,6 +76,10 @@ function guarded(made: Rows): Record<CommunityDiscussAction, Calls> {
       restorePost: () => restorePost(made.started.id, made.removed.id),
       saveCategory: () => saveCategory({ name: "Ideas" }),
       removeCategory: () => removeCategory(made.empty.id),
+      "categories load": () => categoriesLoad(request(), RESPONSE),
+      refreshCategories: () => refreshCategories(),
+      archiveCategory: () => archiveCategory(made.empty.id, true),
+      moveCategory: () => moveCategory(made.empty.id, 1),
     },
   };
 }
