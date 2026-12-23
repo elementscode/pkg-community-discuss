@@ -21,7 +21,8 @@ interface ThreadForm {
   saving: boolean;
 }
 
-/* Starts the thread and opens it. */
+/* Starts the thread and opens it. The button is no longer saving when the
+   browser leaves. */
 function onPost(form: ThreadForm): void {
   if (form.title.trim() === "" || form.body.trim() === "") {
     form.error = "Give the thread a title and write something first.";
@@ -33,7 +34,10 @@ function onPost(form: ThreadForm): void {
   form.error = "";
 
   try {
-    redirect(createThread({ categoryId: form.categoryId, title: form.title, body: form.body }));
+    const url = createThread({ categoryId: form.categoryId, title: form.title, body: form.body });
+
+    form.saving = false;
+    redirect(url);
   } catch (err) {
     form.error = (err as Error).message;
     form.saving = false;
