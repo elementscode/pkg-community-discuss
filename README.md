@@ -1,8 +1,8 @@
 # @elements/community-discuss
 
 A discussion board for an app: categories, threads, replies one level deep,
-reactions, following a thread, moderation and search. It adds five pages the
-app renders in its own layout. It has no users table. The app says who the
+reactions, following a thread, moderation and search. It adds six pages the
+app renders in its own layout, and the body of one email. It has no users table. The app says who the
 current person is and how a person is shown, through hooks.
 
 A thread's body and a reply are Markdown. They are stored as the text the
@@ -23,12 +23,12 @@ The build applies the package's one migration, which creates the
 
 | Table | One row is | Columns |
 |---|---|---|
-| `communityDiscuss.categories` | a group of threads | `id`, `createdAt`, `name`, `slug`, `description`, `position` |
-| `communityDiscuss.threads` | one discussion | `id`, `createdAt`, `categoryId`, `authorUserId`, `title`, `body`, `pinned`, `locked`, `editedAt`, `removedAt`, `removedByUserId`, `removedReason`, `lastActivityAt`, `searchVector` |
-| `communityDiscuss.replies` | an answer to a thread or to a top-level reply | `id`, `createdAt`, `threadId`, `parentReplyId`, `authorUserId`, `body`, `editedAt`, `removedAt`, `removedByUserId`, `removedReason`, `searchVector` |
-| `communityDiscuss.reactions` | one person's reaction to a thread or a reply | `id`, `createdAt`, `threadId`, `replyId`, `userId`, `kind` |
-| `communityDiscuss.subscriptions` | one person following a thread | `threadId`, `userId`, `createdAt` |
-| `communityDiscuss.referenceNotices` | a reference the app was told about | `id`, `createdAt`, `threadId`, `replyId`, `token` |
+| `communityDiscuss.categories` | a group of threads | `id`, `createdAt`, `updatedAt`, `name`, `slug`, `description`, `position`, `archivedAt` |
+| `communityDiscuss.threads` | one discussion | `id`, `createdAt`, `updatedAt`, `categoryId`, `authorUserId`, `title`, `body`, `pinned`, `locked`, `editedAt`, `removedAt`, `removedByUserId`, `removedReason`, `lastActivityAt`, `searchVector` |
+| `communityDiscuss.replies` | an answer to a thread or to a top-level reply | `id`, `createdAt`, `updatedAt`, `threadId`, `parentReplyId`, `authorUserId`, `body`, `editedAt`, `removedAt`, `removedByUserId`, `removedReason`, `searchVector` |
+| `communityDiscuss.reactions` | one person's reaction to a thread or a reply | `id`, `createdAt`, `updatedAt`, `threadId`, `replyId`, `userId`, `kind` |
+| `communityDiscuss.subscriptions` | one person following a thread | `threadId`, `userId`, `createdAt`, `updatedAt` |
+| `communityDiscuss.referenceNotices` | a reference the app was told about | `id`, `createdAt`, `updatedAt`, `threadId`, `replyId`, `token` |
 
 A column that ends in `UserId` holds the id of one of the app's users. It is a
 plain `uuid` with no foreign key, because the users are the app's.
@@ -38,6 +38,10 @@ stored, although the replies give it, because every list sorts by it. The
 function that adds a reply sets it in the reply's transaction. Reply counts and
 the last person to reply are computed by the query that lists the threads.
 `searchVector` is a column the database generates from the title and body.
+A trigger sets a row's `updatedAt` on every update. `categories.archivedAt` is
+set when a moderator archives a category: the category keeps its threads and
+its page, takes no new thread, and is left out of the tabs and of the new
+thread page.
 
 The database holds these rules itself: a reply and the reply it answers are in
 one thread, a reply answers only a top-level reply, a removal has its instant
@@ -49,7 +53,7 @@ category with threads cannot be deleted.
 | TypeScript | Postgres type | Values |
 |---|---|---|
 | `ReactionKind` | `communityDiscuss.reactionKind` | `thumbsUp`, `thumbsDown`, `laugh`, `hooray`, `confused`, `heart`, `rocket`, `eyes` |
-| `DiscussAction` | none, it is passed to `authorize` | `Read`, `Post`, `Moderate` |
+| `CommunityDiscussAction` | none, it is passed to `authorize` | `Read`, `Post`, `Moderate` |
 
 ## Configure
 
@@ -71,7 +75,7 @@ discuss.configure(config.communityDiscuss, {
   // Returns true to allow. Anything else refuses.
   authorize: (action, about) => {
     // Anybody reads, signed in or not.
-    if (action === discuss.DiscussAction.Read) {
+    if (action === discuss.CommunityDiscussAction.Read) {
       return true;
     }
 
@@ -79,7 +83,7 @@ discuss.configure(config.communityDiscuss, {
       return false;
     }
 
-    if (action === discuss.DiscussAction.Moderate) {
+    if (action === discuss.CommunityDiscussAction.Moderate) {
       return identity.hasRole(about.userId, "moderator");
     }
 
@@ -93,15 +97,18 @@ discuss.configure(config.communityDiscuss, {
   },
 
   onReplied: (reply, thread, followerUserIds) => {
+    const data = discuss.replyNotificationData(reply, thread);
+
     for (const userId of followerUserIds) {
-      sendReplyEmail(userId, thread, reply);
+      new SendReplyNotificationJob({ userId, data }).schedule();
     }
   },
 });
 ```
 
 `identity.hasRole` and `identity.findUser` stand for whatever the app's user
-package exports. `sendReplyEmail` is the app's own function.
+package exports. `SendReplyNotificationJob` is the app's own job, shown under
+"Email" below.
 
 ### Options
 
@@ -120,7 +127,7 @@ Every hook may return a promise, and the package waits for it.
 
 ```ts
 interface DiscussHooks {
-  authorize?: (action: DiscussAction, about: DiscussRequest) => boolean | Promise<boolean>;
+  authorize?: (action: CommunityDiscussAction, about: DiscussRequest) => boolean | Promise<boolean>;
   currentUserId?: () => string | null | Promise<string | null>;
   user?: (userId: string) => DiscussUser | null | undefined | Promise<DiscussUser | null | undefined>;
   onThreadCreated?: (thread: Thread) => unknown;
@@ -149,7 +156,7 @@ interface DiscussUser {
 - `authorize` must return `true` to allow the action. `false`, no return
   value, any other value and a thrown error all refuse, and so does a missing
   hook. The package allows nothing on its own: a visitor who is not signed in
-  reads only because the app's hook returns `true` for `DiscussAction.Read`
+  reads only because the app's hook returns `true` for `CommunityDiscussAction.Read`
   when `about.userId` is null. The hook may throw an `AuthError` so the app
   sends a visitor to sign in.
 - `currentUserId` returns null for a visitor who is not signed in. A visitor
@@ -165,9 +172,9 @@ interface DiscussUser {
 
 | Action | Functions that ask for it |
 |---|---|
-| `DiscussAction.Read` | the `discussions`, `category`, `thread` and `search` pages, `refreshThread` |
-| `DiscussAction.Post` | the `new-thread` page, `createThread`, `postReply`, `editThread`, `editReply`, `removePost`, `react`, `followThread` |
-| `DiscussAction.Moderate` | `pinThread`, `lockThread`, `restorePost`, `saveCategory`, `removeCategory`, and editing or removing another person's post |
+| `CommunityDiscussAction.Read` | the `discussions`, `category`, `thread` and `search` pages, `refreshThread` |
+| `CommunityDiscussAction.Post` | the `new-thread` page, `createThread`, `postReply`, `editThread`, `editReply`, `removePost`, `react`, `followThread` |
+| `CommunityDiscussAction.Moderate` | the `categories` page, `pinThread`, `lockThread`, `restorePost`, `saveCategory`, `removeCategory`, `refreshCategories`, `archiveCategory`, `moveCategory`, and editing or removing another person's post |
 
 ### Rate Limits and Spam
 
@@ -177,7 +184,7 @@ body being posted, before anything is written:
 
 ```ts
 authorize: (action, about) => {
-  if (action === discuss.DiscussAction.Post && about.body !== undefined) {
+  if (action === discuss.CommunityDiscussAction.Post && about.body !== undefined) {
     if (postsInLastMinute(about.userId) >= 5) {
       throw new ForbiddenError("You are posting too fast. Try again in a minute.");
     }
@@ -203,9 +210,29 @@ attribute. The app writes the route and the `<html>` page around them.
 | `thread` | `<Thread>` | `ThreadData` | `<path>/threads/:id` | `params.id` | none | |
 | `new-thread` | `<NewThread>` | `NewThreadData` | `<path>/new` | `query.category` | New thread | `plus` |
 | `search` | `<Search>` | `SearchData` | `<path>/search` | `query.q`, `query.page` | Search | `search` |
+| `categories` | `<Categories>` | `CategoriesData` | `<path>/categories` | nothing | Categories, for moderators | `folder` |
 
-Route `<path>/new` and `<path>/search` before `<path>/c/:slug` and
-`<path>/threads/:id`.
+Route `<path>/new`, `<path>/search` and `<path>/categories` before
+`<path>/c/:slug` and `<path>/threads/:id`.
+
+Each list reads one page of threads from the database, `pageSize` threads,
+and the page number is in the URL as `?page=2`. The search page keeps the
+words in the URL as `?q=`. The lists order by pinned, latest activity and id,
+and the search by rank, latest activity and id, so no two threads share a
+place.
+
+The `categories` page is for moderators: `load` asks for
+`CommunityDiscussAction.Moderate`. It lists every category, archived ones
+included, and a moderator adds a category, renames one, moves one up or down
+the list and archives or restores one. A renamed category keeps its slug, so
+links to it keep working. The discussions page shows a moderator a
+Categories button that links to `<path>/categories`.
+
+The discussions, category, search, new thread and categories pages use
+`PageHeader` from `@elements/ui` for the title, the description, the link back
+and the buttons. The categories page uses `TableFrame` and `FormSection`, and
+the new thread page uses `FormSection` and `FormFooter`. The lists of threads
+and the thread page keep the package's own rows and cards in an 820px column.
 
 ```ts app/pages/discussions/thread/index.ts
 import { Request, Response } from "@elements/app";
@@ -235,15 +262,11 @@ import { SiteLayout } from "#app/shared/templates/site-layout";
 </html>
 ```
 
-The app's stylesheet import is the first line of the page. The package's CSS
-is in the `templates` layer of `@elements/ui`, and the layers are ranked by
-the stylesheet that names them first, so `@elements/ui` has to load before the
-package's template.
-
 ```ts index.ts
 app.route("/discussions", discussions);
 app.route("/discussions/new", newThread);
 app.route("/discussions/search", search);
+app.route("/discussions/categories", categories);
 app.route("/discussions/c/:slug", category);
 app.route("/discussions/threads/:id", thread);
 ```
@@ -266,7 +289,11 @@ seed, a job or an API route.
 |---|---|
 | `recordCategory(input)` | Adds a category, or with an id changes it. |
 | `deleteCategory(id)` | Deletes a category that has no threads. |
-| `listCategories()` | Every category with its thread count and latest activity. |
+| `listCategories(includeArchived?)` | The categories in use, each with its thread count and latest activity. With `true`, archived ones too. |
+| `categoryRows()` | Every category as the categories page lists it. |
+| `setCategoryArchived(id, archived)` | Archives a category, or puts it back in use. |
+| `reorderCategories(ids)` | Lists the categories in the order of the ids. |
+| `replyNotificationData(reply, thread)` | The data of the reply notification email. |
 | `findCategory(id)`, `findCategoryBySlug(slug)` | One category, or a `NotFoundError`. |
 | `recordThread({ categoryId, authorUserId, title, body })` | Starts a thread. The author follows it. |
 | `recordReply({ threadId, parentReplyId?, authorUserId, body })` | Adds a reply and sets the thread's `lastActivityAt`. |
@@ -295,11 +322,77 @@ acts as the current person.
 | `pinThread(threadId, pinned)`, `lockThread(threadId, locked)` | `Moderate` |
 | `react(threadId, replyId, kind)`, `followThread(threadId, following)` | `Post` |
 | `saveCategory(input)`, `removeCategory(categoryId)` | `Moderate` |
+| `refreshCategories()`, `archiveCategory(categoryId, archived)`, `moveCategory(categoryId, by)` each return every category | `Moderate` |
 | `refreshThread(threadId)` | `Read` |
 
-The package has no page for managing categories. Add them with
-`recordCategory` in a seed or a migration script, or call `saveCategory` from
-a page of the app.
+A seed adds the first categories with `recordCategory`. After that a
+moderator manages them on the `categories` page.
+
+## Email
+
+The package sends no email and builds no HTML for one. It exports the body of
+one email as a template, and a function that returns the template's data. The
+app writes the email template around the body and sends it.
+
+| Template | Import | Data function | For |
+|---|---|---|---|
+| `<ReplyNotificationBody>` | `@elements/community-discuss/emails/reply-notification/template` | `replyNotificationData(reply, thread)` | a person who follows a thread, when somebody replies to it |
+
+```ts
+interface ReplyNotificationData {
+  subject: string;      // "New reply in" and the thread's title
+  threadTitle: string;
+  authorName: string;   // from the user hook
+  excerpt: string;      // the start of the reply, at most 600 characters
+  replyUrl: string;     // siteUrl, path, the thread and the reply
+  threadUrl: string;
+}
+```
+
+```ehtml app/emails/reply-notification/index.ehtml
+import "./style.css";
+import type { ReplyNotificationData } from "@elements/community-discuss/models";
+import { ReplyNotificationBody } from "@elements/community-discuss/emails/reply-notification/template";
+
+/** @email */
+<html (data: ReplyNotificationData)>
+  <body class="email reply-notification">
+    <div class="email-wrap">
+      <ReplyNotificationBody {data} />
+    </div>
+  </body>
+</html>
+```
+
+The `onReplied` hook is called inside the transaction that adds the reply, so
+the app schedules a job there and the job sends the email after the
+transaction commits:
+
+```ts app/jobs/send-reply-notification.ts
+import { Job, email } from "@elements/app";
+import type { ReplyNotificationData } from "@elements/community-discuss/models";
+import ReplyNotificationEmail from "#app/emails/reply-notification";
+import { emailOf } from "#app/shared/users";
+
+export interface SendReplyNotificationJobFields {
+  userId: string;
+  data: ReplyNotificationData;
+}
+
+export class SendReplyNotificationJob extends Job<SendReplyNotificationJobFields> {
+  run() {
+    let { userId, data } = this.fields;
+
+    email({
+      to: emailOf(userId),
+      subject: data.subject,
+      body: new ReplyNotificationEmail({ data }),
+    });
+  }
+}
+```
+
+`emailOf` is the app's function that returns a user's email address.
 
 ## Search
 
@@ -311,7 +404,7 @@ match. Removed threads and removed replies are not searched.
 
 ## Moderation
 
-A person with `DiscussAction.Moderate` can:
+A person with `CommunityDiscussAction.Moderate` can:
 
 - **Remove a post.** The row stays with `removedAt`, `removedByUserId` and an
   optional `removedReason`. A removed reply keeps its place in the thread and
@@ -390,8 +483,8 @@ reads the database and the build waits for a call in a loop.
 
 ## What Is Not Included
 
-- A page for managing categories, and moving a thread from the page
-  (`moveThread` is exported).
-- Email. The `onThreadCreated` and `onReplied` hooks are where an app sends
-  it.
+- Moving a thread to another category from a page (`moveThread` is
+  exported).
+- Sending email. The package exports the body of the reply notification, and
+  the app sends it from its `onReplied` hook.
 - Read state, votes and accepted answers.
