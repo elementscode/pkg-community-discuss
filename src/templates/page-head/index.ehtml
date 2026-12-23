@@ -4,24 +4,27 @@ import { Input } from "@elements/ui/input";
 import { InputGroup, InputGroupAddon } from "@elements/ui/input-group";
 import { Tabs, TabsList, TabsTriggerLink } from "@elements/ui/tabs";
 import { ToolbarForm } from "@elements/ui/toolbar";
+import type { PageHeadLinks } from "../../models";
 
 // PageHead: the row under a list page's PageHeader. The search box, which
-// sends its words to `<path>/search`, then every category as a tab after
-// one for all threads. It goes in the default slot of the PageHeader.
+// sends its words to links.search, then every category as a tab after one
+// for all threads. It goes in the default slot of the PageHeader. links is
+// the page's own links, which the app passed to the page.
 //
 //   <PageHeader title={data.title}>
-//     <PageHead path={data.path} tabs={data.categories} />
+//     <PageHead {links} tabs={data.categories} />
 //   </PageHeader>
 
 export interface CategoryTab {
   id: string;
   name: string;
-  href: string;
+  slug: string;
 }
 
 <PageHead (
-  /* The discussions path. */
-  path: string,
+  /* Where the tabs and the search box lead. With no links.search, the search
+     box asks the address the browser is on, as it does on the search page. */
+  links: PageHeadLinks,
 
   /* The words already searched for, on the search page. */
   query: string = "",
@@ -33,7 +36,7 @@ export interface CategoryTab {
   active: string = "",
 )>
   <div class="community-discuss-head">
-    <ToolbarForm class="community-discuss-search" action={`${path}/search`} label="Search threads and replies">
+    <ToolbarForm class="community-discuss-search" action={links.search ?? ""} label="Search threads and replies">
       <InputGroup slot="search">
         <Input type="search" name="q" value={query} placeholder="Search threads and replies" aria-label="Search threads and replies" />
         <InputGroupAddon><Icon name="search" /></InputGroupAddon>
@@ -42,8 +45,8 @@ export interface CategoryTab {
 
     <Tabs e:if={tabs.length > 0} value={active === "" ? "all" : active}>
       <TabsList label="Categories" class="community-discuss-tabs">
-        <TabsTriggerLink value="all" href={path}>All</TabsTriggerLink>
-        <TabsTriggerLink e:for={tab of tabs} value={tab.id} href={tab.href}>{tab.name}</TabsTriggerLink>
+        <TabsTriggerLink value="all" href={links.discussions}>All</TabsTriggerLink>
+        <TabsTriggerLink e:for={tab of tabs} value={tab.id} href={links.category(tab.slug)}>{tab.name}</TabsTriggerLink>
       </TabsList>
     </Tabs>
   </div>

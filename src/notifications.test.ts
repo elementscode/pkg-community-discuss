@@ -1,24 +1,32 @@
 import { test, assert, equal, db } from "@elements/app";
 import { ReplyNotificationBody } from "./emails/reply-notification/template";
-import { ReplyNotificationData } from "./models";
+import { Reply, ReplyNotificationData, ReplyNotificationUrls, Thread, replyFragment } from "./models";
 import { replyNotificationData } from "./notifications";
-import { ADA, MOD, category, reply, setUp, thread } from "./test-data";
+import { ADA, LINKS, MOD, addresses, category, reply, setUp, thread } from "./test-data";
 import { findThread, follow, setPinned } from "./threads";
+
+/* The two URLs as an app builds them: its own address, its route of the
+   thread page, and the reply's place on that page. */
+function urlsOf(about: Thread, added: Reply): ReplyNotificationUrls {
+  const threadUrl = `https://example.test${LINKS.thread(about.id)}`;
+
+  return { replyUrl: `${threadUrl}${replyFragment(added.id)}`, threadUrl };
+}
 
 test("notifications", () => {
   test("replyNotificationData names the author and the thread and links to the reply", () => {
-    setUp(ADA, {}, { siteUrl: "https://example.test" });
+    setUp(ADA);
 
     const started = thread(category().id, "Deploy fails");
     const answer = reply(started.id, "Check the logs first.");
 
-    equal(replyNotificationData(answer, started), {
+    equal(replyNotificationData(answer, started, urlsOf(started, answer)), {
       subject: "New reply in Deploy fails",
       threadTitle: "Deploy fails",
       authorName: "Ben Ortiz",
       excerpt: "Check the logs first.",
-      replyUrl: `https://example.test/d/threads/${started.id}#reply-${answer.id}`,
-      threadUrl: `https://example.test/d/threads/${started.id}`,
+      replyUrl: `https://example.test/x/thr-${started.id}#reply-${answer.id}`,
+      threadUrl: `https://example.test/x/thr-${started.id}`,
     });
   });
 
@@ -26,11 +34,11 @@ test("notifications", () => {
     setUp(ADA, { user: async () => null });
 
     const started = thread(category().id);
-    const data = replyNotificationData(reply(started.id, "x".repeat(700)), started);
+    const long = reply(started.id, "x".repeat(700));
+    const data = replyNotificationData(long, started, urlsOf(started, long));
 
     equal(data.excerpt, `${"x".repeat(600)}...`);
     equal(data.authorName, "Member");
-    equal(data.replyUrl.startsWith(`/d/threads/${started.id}#reply-`), true);
   });
 
   test("the onReplied hook has what an app needs to send each follower the email", () => {
@@ -38,7 +46,7 @@ test("notifications", () => {
 
     setUp(ADA, {
       onReplied: (added, about, followerUserIds) => {
-        const data = replyNotificationData(added, about);
+        const data = replyNotificationData(added, about, urlsOf(about, added));
 
         for (const userId of followerUserIds) {
           sent.push({ to: userId, data });
@@ -59,7 +67,7 @@ test("notifications", () => {
 
     assert(body.includes("Ben Ortiz replied to Theme colors"), "the body says who replied to which thread");
     assert(body.includes("Pick one accent."), "the body quotes the reply");
-    assert(body.includes(sent[0].data.replyUrl), "the body links to the reply");
+    equal(addresses(body), [sent[0].data.replyUrl, sent[0].data.threadUrl], "the body's two links are the URLs the app passed");
     assert(!body.includes("<html"), "the body has no html element");
   });
 

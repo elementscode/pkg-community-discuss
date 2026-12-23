@@ -93,14 +93,6 @@ export function threadSummaries() {
   `;
 }
 
-/** The URL of a thread, or of one reply of it: the siteUrl option, the path option and the thread's id. */
-export function threadUrl(threadId: string, replyId: string | null = null): string {
-  const options = discussOptions();
-  const anchor = replyId === null ? "" : `#reply-${replyId}`;
-
-  return `${options.siteUrl}${options.path}/threads/${threadId}${anchor}`;
-}
-
 /* The title as stored. Throws when it is blank or too long. */
 function checkedTitle(title: string): string {
   const trimmed = title.trim();
@@ -321,7 +313,6 @@ function reportReferences(thread: Thread, replyId: string | null, body: string, 
         threadId: thread.id,
         replyId,
         title: thread.title,
-        url: threadUrl(thread.id, replyId),
         byUserId,
       });
     }

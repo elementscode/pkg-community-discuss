@@ -8,18 +8,17 @@ import { pageOf, paging, threadListItems } from "../../views";
 /** What the page of one category shows. */
 export interface CategoryData {
   title: string;
-  path: string;
   id: string;
-  description: string | null;
 
-  /** The page's own URL, which the links to its other pages start with. */
-  href: string;
+  /** The category's slug, which the route gave as `req.params.slug`. */
+  slug: string;
+  description: string | null;
 
   /** Whether a moderator archived the category. An archived category takes no new thread. */
   archived: boolean;
 
   /** Every category in use, for the tabs. */
-  categories: { id: string; name: string; href: string }[];
+  categories: { id: string; name: string; slug: string }[];
 
   /** One page of the category's threads that are not removed: pinned first, then by latest activity. */
   threads: ThreadListItem[];
@@ -27,16 +26,36 @@ export interface CategoryData {
   canPost: boolean;
   canModerate: boolean;
   signedIn: boolean;
-  signInHref: string;
+}
 
-  /** The new thread page with this category chosen. */
-  newHref: string;
+/** The links of the page of one category. The app's page passes them to `<Category>`. */
+export interface CategoryLinks {
+  /** The discussions page, for the tab of all threads. */
+  discussions: string;
+
+  /** The page of the category with a slug, for the tabs. */
+  category: (slug: string) => string;
+
+  /** The page of the thread with an id. */
+  thread: (id: string) => string;
+
+  /** The search page, which the search box sends its words to as "q". */
+  search: string;
+
+  /**
+   * The new thread page. An app ends the address with "?category=" and
+   * `data.slug`, and the new thread page opens with this category chosen.
+   */
+  newThread: string;
+
+  /** The app's sign-in page, offered to a visitor who is not signed in. */
+  signIn: string;
 }
 
 /**
  * Loads the page of the category whose slug is `req.params.slug`: one page
- * of its threads. An app routes it at `<path>/c/:slug`. The page number is
- * `req.query.page`. It throws a NotFoundError when no category has the slug.
+ * of its threads. The page number is `req.query.page`. It throws a
+ * NotFoundError when no category has the slug.
  *
  * @server
  */
@@ -46,7 +65,6 @@ export default function load(req: Request, res: Response): CategoryData {
   const category = findCategoryBySlug(String(req.params?.slug ?? ""));
   const canModerate = allowed(CommunityDiscussAction.Moderate, { operation: "moderate", categoryId: category.id });
   const filter = { categoryId: category.id, includeRemoved: canModerate };
-  const here = `${options.path}/c/${category.slug}`;
   const pages = paging(pageOf(req.query?.page), countThreads(filter), options.pageSize);
   const archived = category.archivedAt !== null;
 
@@ -56,20 +74,17 @@ export default function load(req: Request, res: Response): CategoryData {
 
   return {
     title: category.name,
-    path: options.path,
     id: category.id,
+    slug: category.slug,
     description: category.description,
-    href: here,
     archived,
     categories: listCategories().map((each) => {
-      return { id: each.id, name: each.name, href: `${options.path}/c/${each.slug}` };
+      return { id: each.id, name: each.name, slug: each.slug };
     }),
     threads: threadListItems(listThreads({ ...filter, page: pages.page })),
     paging: pages,
     canPost: mayPost,
     canModerate,
     signedIn: userId !== null,
-    signInHref: `${options.signInPath}?next=${encodeURIComponent(here)}`,
-    newHref: `${options.path}/new?category=${category.slug}`,
   };
 }

@@ -1,5 +1,5 @@
 import { Listener, Request, Response } from "@elements/app";
-import { allowed, authorize, discussOptions } from "../../configure";
+import { allowed, authorize } from "../../configure";
 import { ThreadChange, threadChanges } from "../../live";
 import { CommunityDiscussAction, Person } from "../../models";
 import { ThreadState, threadState } from "../../rpc";
@@ -9,7 +9,6 @@ import { people } from "../../views";
 /** What the page of one thread shows. */
 export interface ThreadData {
   title: string;
-  path: string;
   thread: ThreadState;
 
   /** The current person, or null for a visitor who is not signed in. */
@@ -18,7 +17,6 @@ export interface ThreadData {
   /** Whether the current person may reply, react and follow. */
   canPost: boolean;
   canModerate: boolean;
-  signInHref: string;
 
   /**
    * Receives a notice when this thread changes, so the page reads the posts
@@ -27,18 +25,28 @@ export interface ThreadData {
   changes: Listener<ThreadChange>;
 }
 
+/** The links of the page of one thread. The app's page passes them to `<Thread>`. */
+export interface ThreadLinks {
+  /** The discussions page, for the link back. */
+  discussions: string;
+
+  /** The page of the category with a slug, for the thread's category. */
+  category: (slug: string) => string;
+
+  /** The app's sign-in page, offered to a visitor who is not signed in. */
+  signIn: string;
+}
+
 /**
- * Loads the page of the thread whose id is `req.params.id`. An app routes
- * it at `<path>/threads/:id`. It throws a NotFoundError when no thread has
- * the id, and for a removed thread unless the person is a moderator or its
- * author.
+ * Loads the page of the thread whose id is `req.params.id`. It throws a
+ * NotFoundError when no thread has the id, and for a removed thread unless
+ * the person is a moderator or its author.
  *
  * @server
  */
 export default function load(req: Request, res: Response): ThreadData {
   const id = String(req.params?.id ?? "");
   const userId = authorize(CommunityDiscussAction.Read, { operation: "thread page", threadId: id });
-  const options = discussOptions();
 
   // Listening starts before the posts are read, so a reply added between
   // the two is either in the posts or announced to the page.
@@ -48,12 +56,10 @@ export default function load(req: Request, res: Response): ThreadData {
 
   return {
     title: thread.title,
-    path: options.path,
     thread: threadState(thread, userId, canModerate),
     viewer: userId === null ? null : people([userId]).get(userId)!,
     canPost: userId !== null && allowed(CommunityDiscussAction.Post, { operation: "postReply", threadId: thread.id }),
     canModerate,
-    signInHref: `${options.signInPath}?next=${encodeURIComponent(`${options.path}/threads/${thread.id}`)}`,
     changes,
   };
 }

@@ -4,7 +4,7 @@ import threadLoad from "./pages/thread";
 import { Thread } from "./pages/thread/template";
 import { editReply, postReply } from "./rpc";
 import { recordReply, recordThread, updateReply, updateThread } from "./threads";
-import { ADA, BEN, MOD, RESPONSE, category, community, counts, request, thread } from "./test-data";
+import { ADA, BEN, LINKS, MOD, RESPONSE, category, community, counts, request, thread } from "./test-data";
 
 const MARKERS = /<!--[\s\S]*?-->/g;
 
@@ -63,7 +63,7 @@ test("references", () => {
     equal(reply.markdown, "This is the same as [#12](/issues/12), I think. Not #99.");
     equal(reply.body, "This is the same as #12, I think. Not #99.");
 
-    const page = new Thread({ data }).toHtml().replace(MARKERS, "");
+    const page = new Thread({ data, links: LINKS }).toHtml().replace(MARKERS, "");
 
     assert(/<a[^>]*href=['"]\/issues\/12['"][^>]*>#12<\/a>/.test(page), "the token is a link in the text");
     assert(page.includes("Login fails on Safari"), "the title is shown");
@@ -79,7 +79,7 @@ test("references", () => {
 
     equal(data.thread.post.references.map((each) => each.title), ["Dark mode"]);
     equal(data.thread.post.markdown, "Follow-up to [#14](/issues/14).");
-    assert(new Thread({ data }).toHtml().includes("Resolved"), "the state is shown");
+    assert(new Thread({ data, links: LINKS }).toHtml().includes("Resolved"), "the state is shown");
   });
 
   test("a private issue's title never reaches a viewer who cannot read the issue", () => {
@@ -92,13 +92,13 @@ test("references", () => {
     const forBen = threadLoad(request({ id: started.id }), RESPONSE);
 
     equal(forBen.thread.replies[0].references.map((each) => each.token), ["#13", "#12"]);
-    assert(new Thread({ data: forBen }).toHtml().includes("Refund for order 8841"), "the submitter sees the title");
+    assert(new Thread({ data: forBen, links: LINKS }).toHtml().includes("Refund for order 8841"), "the submitter sees the title");
 
     for (const viewer of [ADA, null]) {
       wire(viewer);
 
       const data = threadLoad(request({ id: started.id }), RESPONSE);
-      const page = new Thread({ data }).toHtml().replace(MARKERS, "");
+      const page = new Thread({ data, links: LINKS }).toHtml().replace(MARKERS, "");
 
       equal(data.thread.replies[0].references.map((each) => each.token), ["#12"]);
       equal(data.thread.replies[0].markdown, "Mine is #13 and the public one is [#12](/issues/12).");
@@ -119,7 +119,6 @@ test("references", () => {
       threadId: started.id,
       replyId: reply.id,
       title: "Checkout",
-      url: `/d/threads/${started.id}#reply-${reply.id}`,
       byUserId: BEN,
     });
   });
@@ -190,7 +189,7 @@ test("references", () => {
 
     const started = thread(category().id, "T", "See #12 and #14. And #15.");
     const data = threadLoad(request({ id: started.id }), RESPONSE);
-    const page = new Thread({ data }).toHtml().replace(MARKERS, "");
+    const page = new Thread({ data, links: LINKS }).toHtml().replace(MARKERS, "");
 
     equal(data.thread.post.markdown, "See #12 and #14. And [#15](/issues/15).");
     equal(data.thread.post.references.map((each) => each.token), ["#15"]);

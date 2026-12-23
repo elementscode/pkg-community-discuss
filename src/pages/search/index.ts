@@ -7,10 +7,6 @@ import { pageOf, paging, threadListItems } from "../../views";
 /** What the search page shows. */
 export interface SearchData {
   title: string;
-  path: string;
-
-  /** The page's own URL with the words searched for, which the links to its other pages start with. */
-  href: string;
 
   /** The words searched for, or "" before a search. */
   query: string;
@@ -21,9 +17,21 @@ export interface SearchData {
   paging: Paging;
 }
 
+/** The links of the search page. The app's page passes them to `<Search>`. */
+export interface SearchLinks {
+  /** The discussions page, for the link back. */
+  discussions: string;
+
+  /** The page of the thread with an id. */
+  thread: (id: string) => string;
+
+  /** The page of the category with a slug. */
+  category: (slug: string) => string;
+}
+
 /**
- * Loads the search page. An app routes it at `<path>/search`. The words are
- * `req.query.q` and the page number is `req.query.page`.
+ * Loads the search page. The words are `req.query.q` and the page number is
+ * `req.query.page`.
  *
  * @server
  */
@@ -38,8 +46,6 @@ export default function load(req: Request, res: Response): SearchData {
 
   return {
     title: query === "" ? "Search" : `Search: ${query}`,
-    path: options.path,
-    href: `${options.path}/search?q=${encodeURIComponent(query)}`,
     query,
     found: query === "" ? "" : countText(result.total, "thread", "threads"),
     hits: items.map((thread, index) => ({ thread, excerpt: result.rows[index].excerpt })),

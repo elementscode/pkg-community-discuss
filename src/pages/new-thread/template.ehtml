@@ -1,6 +1,6 @@
 import "./style.css";
 import "../../templates/page-head/style.css";
-import type { NewThreadData } from "./index";
+import type { NewThreadData, NewThreadLinks } from "./index";
 import { redirect } from "@elements/app";
 import { Button, ButtonLink } from "@elements/ui/button";
 import { Empty } from "@elements/ui/empty";
@@ -21,9 +21,9 @@ interface ThreadForm {
   saving: boolean;
 }
 
-/* Starts the thread and opens it. The button is no longer saving when the
-   browser leaves. */
-function onPost(form: ThreadForm): void {
+/* Starts the thread and opens it at the address the app's links give for
+   its id. The button is no longer saving when the browser leaves. */
+function onPost(form: ThreadForm, links: NewThreadLinks): void {
   if (form.title.trim() === "" || form.body.trim() === "") {
     form.error = "Give the thread a title and write something first.";
 
@@ -34,10 +34,10 @@ function onPost(form: ThreadForm): void {
   form.error = "";
 
   try {
-    const url = createThread({ categoryId: form.categoryId, title: form.title, body: form.body });
+    const threadId = createThread({ categoryId: form.categoryId, title: form.title, body: form.body });
 
     form.saving = false;
-    redirect(url);
+    redirect(links.thread(threadId));
   } catch (err) {
     form.error = (err as Error).message;
     form.saving = false;
@@ -46,6 +46,7 @@ function onPost(form: ThreadForm): void {
 
 <NewThread (
   data: NewThreadData,
+  links: NewThreadLinks,
   private form: ThreadForm = {
     categoryId: data.categoryId,
     title: "",
@@ -55,7 +56,7 @@ function onPost(form: ThreadForm): void {
   },
 )>
   <div class="community-discuss-page community-discuss-new">
-    <PageHeader title={data.title} backHref={data.path} backText="Discussions" />
+    <PageHeader title={data.title} backHref={links.discussions} backText="Discussions" />
 
     <Empty
       e:if={data.categories.length === 0}
@@ -64,7 +65,7 @@ function onPost(form: ThreadForm): void {
       class="flex-none"
     />
 
-    <form e:else class="community-discuss-new-form" onsubmit={() => onPost(form)}>
+    <form e:else class="community-discuss-new-form" onsubmit={() => onPost(form, links)}>
       <FormSection class="community-discuss-new-wide">
         <Field label="Category">
           <NativeSelect
@@ -85,7 +86,7 @@ function onPost(form: ThreadForm): void {
 
       <FormFooter class="community-discuss-new-wide">
         <Button type="submit" variant="primary" loading={form.saving}>Post thread</Button>
-        <ButtonLink href={data.path} variant="ghost">Cancel</ButtonLink>
+        <ButtonLink href={links.discussions} variant="ghost">Cancel</ButtonLink>
       </FormFooter>
 
       <p class="community-discuss-new-error" role="alert">{form.error}</p>

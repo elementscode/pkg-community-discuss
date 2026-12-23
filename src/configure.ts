@@ -13,19 +13,6 @@ import {
  * Plain values from the app's config.jsoc, passed as `config.communityDiscuss`.
  */
 export interface DiscussOptions {
-  /** The path the app routes the discussion pages under. Links in the pages start with it. */
-  path?: string;
-
-  /** The path of the app's sign-in page. A visitor who is not signed in is sent to it to post. */
-  signInPath?: string;
-
-  /**
-   * The site's address, such as "https://example.com", with no slash at the
-   * end. The URLs given to the hooks start with it, so an email can link to
-   * a thread. Left out, those URLs are paths.
-   */
-  siteUrl?: string;
-
   /** How many threads a page of a list shows. */
   pageSize?: number;
 }
@@ -67,9 +54,11 @@ export interface DiscussHooks {
 
   /**
    * A reply was added. followerUserIds is the people who follow the thread,
-   * without the reply's author. An app sends its notification email here,
-   * with the data `replyNotificationData(reply, thread)` returns. Called
-   * inside the transaction that adds the reply.
+   * without the reply's author. An app sends its notification email here:
+   * it builds the two addresses the email links to from `getAppUrl()` and
+   * its own route of the thread page, and passes them to
+   * `replyNotificationData(reply, thread, urls)`. Called inside the
+   * transaction that adds the reply.
    */
   onReplied?: (reply: Reply, thread: Thread, followerUserIds: string[]) => unknown;
 
@@ -89,9 +78,6 @@ export interface DiscussHooks {
 }
 
 const DEFAULTS: Required<DiscussOptions> = {
-  path: "/discussions",
-  signInPath: "/signin",
-  siteUrl: "",
   pageSize: 25,
 };
 

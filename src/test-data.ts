@@ -19,6 +19,34 @@ const USERS: Record<string, DiscussUser> = {
   [MOD]: { name: "Mo Diaz", badge: "Staff" },
 };
 
+/**
+ * The links an app's pages would pass to the package's pages. Every address
+ * starts with "/x/", which nothing in the package writes, so a test can tell
+ * a link the page took from its links from one the package built.
+ */
+export const LINKS = {
+  discussions: "/x/all",
+  category: (slug: string) => `/x/cat-${slug}`,
+  thread: (id: string) => `/x/thr-${id}`,
+  search: "/x/find",
+  newThread: "/x/start",
+  categories: "/x/groups",
+  signIn: "/x/enter",
+};
+
+/** Every href and form action of a page's HTML, in the order written. */
+export function addresses(page: string): string[] {
+  return [...page.matchAll(/\s(?:href|action)=['"]([^'"]*)['"]/g)].map((match) => match[1]);
+}
+
+/**
+ * Whether an address came from LINKS, or is a query or a fragment the
+ * browser adds to the address it is on.
+ */
+export function fromLinks(address: string): boolean {
+  return address.startsWith("/x/") || address.startsWith("?") || address.startsWith("#");
+}
+
 /* A response nothing reads. */
 export const RESPONSE = {} as unknown as Response;
 
@@ -32,7 +60,7 @@ export function request(params: Record<string, string> = {}, query: Record<strin
  * people known, and the person named signed in. `fns` replaces hooks.
  */
 export function setUp(userId: string | null = ADA, fns: DiscussHooks = {}, opts: DiscussOptions = {}): void {
-  configure({ path: "/d", signInPath: "/in", ...opts }, {
+  configure(opts, {
     authorize: () => true,
     currentUserId: () => userId,
     user: (id) => USERS[id] ?? null,

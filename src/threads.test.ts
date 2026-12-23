@@ -18,7 +18,6 @@ import {
   restoreThread,
   setLocked,
   setPinned,
-  threadUrl,
   unfollow,
   updateReply,
   updateThread,
@@ -340,17 +339,6 @@ test("threads", () => {
 
     equal(followers(started.id), [BEN]);
     equal(isFollowing(started.id, ADA), false);
-  });
-
-  test("threadUrl starts with the siteUrl and path options", () => {
-    setUp(ADA, {}, { siteUrl: "https://example.com", path: "/talk" });
-
-    equal(threadUrl("abc"), "https://example.com/talk/threads/abc");
-    equal(threadUrl("abc", "def"), "https://example.com/talk/threads/abc#reply-def");
-
-    setUp();
-
-    equal(threadUrl("abc"), "/d/threads/abc");
   });
 
   test("findThread and findReply throw NotFoundError for an id that does not exist", () => {

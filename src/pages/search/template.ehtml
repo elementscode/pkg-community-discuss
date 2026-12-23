@@ -1,14 +1,14 @@
 import "./style.css";
-import type { SearchData } from "./index";
+import type { SearchData, SearchLinks } from "./index";
 import { PageHeader } from "@elements/ui/page-header";
-import { countText, pageHref } from "../../models";
+import { countText, pageQuery } from "../../models";
 import { PageHead } from "../../templates/page-head";
 import { Pager } from "../../templates/thread-list";
 
-<Search (data: SearchData)>
+<Search (data: SearchData, links: SearchLinks)>
   <div class="community-discuss-page community-discuss-search-page">
-    <PageHeader title={data.title} backHref={data.path} backText="Discussions">
-      <PageHead path={data.path} query={data.query} />
+    <PageHeader title={data.title} backHref={links.discussions} backText="Discussions">
+      <PageHead {links} query={data.query} />
     </PageHeader>
 
     <p e:if={data.query !== ""} class="community-discuss-search-found">
@@ -18,10 +18,10 @@ import { Pager } from "../../templates/thread-list";
 
     <div class="community-discuss-hits">
       <article e:for={hit of data.hits} class="community-discuss-hit">
-        <h2 class="community-discuss-hit-title"><a href={hit.thread.href}>{hit.thread.title}</a></h2>
+        <h2 class="community-discuss-hit-title"><a href={links.thread(hit.thread.id)}>{hit.thread.title}</a></h2>
         <p class="community-discuss-hit-excerpt">{hit.excerpt}</p>
         <p class="community-discuss-hit-meta">
-          <a href={hit.thread.categoryHref}>{hit.thread.categoryName}</a>
+          <a href={links.category(hit.thread.categorySlug)}>{hit.thread.categoryName}</a>
           &middot; by {hit.thread.author.name}
           &middot; {hit.thread.ago}
           &middot; {countText(hit.thread.replyCount, "reply", "replies")}
@@ -33,6 +33,6 @@ import { Pager } from "../../templates/thread-list";
       No thread or reply has those words. Try fewer words or another spelling.
     </p>
 
-    <Pager paging={data.paging} href={(page: number) => pageHref(data.href, page)} />
+    <Pager paging={data.paging} href={(page: number) => pageQuery(page, data.query)} />
   </div>
 </Search>

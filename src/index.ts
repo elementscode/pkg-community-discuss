@@ -29,7 +29,6 @@ export {
   restoreThread,
   setLocked,
   setPinned,
-  threadUrl,
   unfollow,
   updateReply,
   updateThread,

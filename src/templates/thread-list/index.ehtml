@@ -3,18 +3,22 @@ import { Badge } from "@elements/ui/badge";
 import { Empty } from "@elements/ui/empty";
 import { Icon } from "@elements/ui/icon";
 import { Pagination } from "@elements/ui/pagination";
-import type { Paging, ThreadListItem } from "../../models";
+import type { Paging, ThreadListItem, ThreadListLinks } from "../../models";
 import { countText } from "../../models";
 
 // ThreadList: the rows of a list of threads. Each row is the title, then one
 // quiet line: the category, who started it and when, the number of replies,
-// and who replied last. A click anywhere on a row opens its thread.
+// and who replied last. A click anywhere on a row opens its thread. links
+// is the page's own links, which the app passed to the page.
 //
-//   <ThreadList threads={data.threads} empty="No threads yet." />
-//   <Pager paging={data.paging} href={(page: number) => pageUrl(data, page)} />
+//   <ThreadList threads={data.threads} {links} empty="No threads yet." />
+//   <Pager paging={data.paging} href={(page: number) => pageQuery(page)} />
 
 <ThreadList (
   threads: ThreadListItem[],
+
+  /* Where a row's title and its category lead. */
+  links: ThreadListLinks,
   empty: string = "No threads yet.",
 
   /* Off on a category's own page, where every row has the same category. */
@@ -23,14 +27,14 @@ import { countText } from "../../models";
   <div class="community-discuss-list">
     <article e:for={thread of threads} class={["community-discuss-row", thread.removed && "is-removed"]}>
       <h2 class="community-discuss-row-title">
-        <a class="community-discuss-row-link" href={thread.href}>{thread.title}</a>
+        <a class="community-discuss-row-link" href={links.thread(thread.id)}>{thread.title}</a>
       </h2>
 
       <p class="community-discuss-row-meta">
         <Badge e:if={thread.pinned} variant="info" icon="inline-start"><Icon name="arrow-up" size={12} /> Pinned</Badge>
         <Badge e:if={thread.locked} variant="neutral">Locked</Badge>
         <Badge e:if={thread.removed} variant="danger">Removed</Badge>
-        <a e:if={showCategory} class="community-discuss-row-category" href={thread.categoryHref}>{thread.categoryName}</a>
+        <a e:if={showCategory} class="community-discuss-row-category" href={links.category(thread.categorySlug)}>{thread.categoryName}</a>
         <span e:if={showCategory} class="community-discuss-row-sep" aria-hidden="true">&middot;</span>
         <span>by <span class="community-discuss-row-name">{thread.author.name}</span></span>
         <span class="community-discuss-row-sep" aria-hidden="true">&middot;</span>
@@ -52,7 +56,8 @@ import { countText } from "../../models";
 </ThreadList>
 
 // Pager: the pages of a list as links, newer pages first. A list of one
-// page has no pager. href returns the URL of a page number.
+// page has no pager. href returns the link to a page number, which a page
+// writes as a query with pageQuery(page).
 <Pager (paging: Paging, href: (page: number) => string)>
   <Pagination
     class="community-discuss-pager"

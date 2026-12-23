@@ -13,7 +13,7 @@ import categoriesLoad from "./pages/categories";
 import { Categories } from "./pages/categories/template";
 import { archiveCategory, moveCategory, refreshCategories } from "./rpc";
 import { findThread, removeThread } from "./threads";
-import { ADA, MOD, NO_ID, RESPONSE, category, community, reply, request, setUp, thread } from "./test-data";
+import { ADA, LINKS, MOD, NO_ID, RESPONSE, addresses, category, community, reply, request, setUp, thread } from "./test-data";
 
 test("categories", () => {
   test("recordCategory adds a category with a slug made from its name", () => {
@@ -169,7 +169,7 @@ test("categories", () => {
     assert(throws(() => moveCategory(NO_ID, 1)) instanceof NotFoundError);
   });
 
-  test("the categories page lists every category for a moderator and its links start with the path", () => {
+  test("the categories page lists every category for a moderator and every link is from its links", () => {
     community(MOD);
 
     const help = category("Help", 1);
@@ -181,20 +181,18 @@ test("categories", () => {
     const data = categoriesLoad(request(), RESPONSE);
 
     equal(data.title, "Categories");
-    equal(data.path, "/d");
     equal(data.categories, [
       { id: help.id, name: "Help", slug: "help", description: null, archived: false, threadCount: 1 },
       { id: old.id, name: "Old", slug: "old", description: null, archived: true, threadCount: 0 },
     ]);
 
-    const page = new Categories({ data }).toHtml();
-    const hrefs = [...page.matchAll(/href=['"]([^'"]*)['"]/g)].map((match) => match[1]);
+    const links = { discussions: LINKS.discussions, category: LINKS.category };
+    const page = new Categories({ data, links }).toHtml();
 
     assert(page.includes("Categories</h1>"), "the page has its heading");
     assert(page.includes("Archived"), "the archived category is marked");
     assert(page.includes("Restore") && page.includes("Archive"), "each row has its archive button");
-    assert(hrefs.includes("/d/c/help"), "a row links to its category");
-    assert(hrefs.every((href) => href === "/d" || href.startsWith("/d/")), "every link starts with the path");
+    equal(addresses(page), ["/x/all", "/x/cat-help", "/x/cat-old"], "the link back, then each row's category");
 
     community(ADA);
 
@@ -204,7 +202,7 @@ test("categories", () => {
   test("the categories page with no category says so", () => {
     community(MOD);
 
-    const page = new Categories({ data: categoriesLoad(request(), RESPONSE) }).toHtml();
+    const page = new Categories({ data: categoriesLoad(request(), RESPONSE), links: LINKS }).toHtml();
 
     assert(page.includes("No categories yet"), "the page says there is no category");
   });

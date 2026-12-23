@@ -7,7 +7,7 @@ import {
   reorderCategories,
   setCategoryArchived,
 } from "./categories";
-import { allowed, authorize, authorizePoster, discussOptions } from "./configure";
+import { allowed, authorize, authorizePoster } from "./configure";
 import { announceChange } from "./live";
 import { Category, CategoryRow, CommunityDiscussAction, NewCategory, Post, ReactionKind, REACTION_KINDS, Thread } from "./models";
 import { toggleReaction } from "./reactions";
@@ -35,7 +35,9 @@ export interface ThreadState {
   id: string;
   title: string;
   categoryName: string;
-  categoryHref: string;
+
+  /** The category's slug, which the page gives to its `links.category`. */
+  categorySlug: string;
   pinned: boolean;
   locked: boolean;
   removed: boolean;
@@ -69,7 +71,7 @@ export function threadState(thread: Thread, viewerUserId: string | null, canMode
     id: thread.id,
     title: thread.title,
     categoryName: category.name,
-    categoryHref: `${discussOptions().path}/c/${category.slug}`,
+    categorySlug: category.slug,
     pinned: thread.pinned,
     locked: thread.locked,
     removed: thread.removedAt !== null,
@@ -101,7 +103,8 @@ export function refreshThread(threadId: string): ThreadState {
 }
 
 /**
- * Starts a thread as the current person and returns its URL.
+ * Starts a thread as the current person and returns the thread's id. The
+ * new thread page opens the thread with its `links.thread`.
  *
  * @rpc
  */
@@ -120,7 +123,7 @@ export function createThread(input: { categoryId: string; title: string; body: s
     body: input.body,
   });
 
-  return `${discussOptions().path}/threads/${thread.id}`;
+  return thread.id;
 }
 
 /**

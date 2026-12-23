@@ -1,32 +1,32 @@
 import "./style.css";
-import type { DiscussionsData } from "./index";
+import type { DiscussionsData, DiscussionsLinks } from "./index";
 import { ButtonLink } from "@elements/ui/button";
 import { Icon } from "@elements/ui/icon";
 import { PageHeader } from "@elements/ui/page-header";
-import { pageHref } from "../../models";
+import { pageQuery } from "../../models";
 import { PageHead } from "../../templates/page-head";
 import { Pager, ThreadList } from "../../templates/thread-list";
 
-<Discussions (data: DiscussionsData)>
+<Discussions (data: DiscussionsData, links: DiscussionsLinks)>
   <div class="community-discuss-page community-discuss-discussions">
     <PageHeader title={data.title} description="Ask a question, share what you made, or start a conversation.">
-      <ButtonLink e:if={data.canModerate} slot="actions" href={`${data.path}/categories`}>Categories</ButtonLink>
-      <ButtonLink e:if={data.canPost} slot="actions" href={`${data.path}/new`} variant="primary">
+      <ButtonLink e:if={data.canModerate} slot="actions" href={links.categories}>Categories</ButtonLink>
+      <ButtonLink e:if={data.canPost} slot="actions" href={links.newThread} variant="primary">
         <Icon name="plus" /> New thread
       </ButtonLink>
-      <ButtonLink e:if={!data.signedIn} slot="actions" href={data.signInHref} variant="primary">Sign in to post</ButtonLink>
-      <PageHead path={data.path} tabs={data.categories} />
+      <ButtonLink e:if={!data.signedIn} slot="actions" href={links.signIn} variant="primary">Sign in to post</ButtonLink>
+      <PageHead {links} tabs={data.categories} />
     </PageHeader>
 
-    <ThreadList threads={data.threads} empty="No threads yet." />
-    <Pager paging={data.paging} href={(page: number) => pageHref(data.path, page)} />
+    <ThreadList threads={data.threads} {links} empty="No threads yet." />
+    <Pager paging={data.paging} href={(page: number) => pageQuery(page)} />
 
     <section e:if={data.categories.length > 0} class="community-discuss-categories" aria-label="Categories">
       <h2 class="community-discuss-categories-title">Categories</h2>
 
       <ul class="community-discuss-categories-list">
         <li e:for={category of data.categories} class="community-discuss-category">
-          <a class="community-discuss-category-name" href={category.href}>{category.name}</a>
+          <a class="community-discuss-category-name" href={links.category(category.slug)}>{category.name}</a>
           <span e:if={category.description !== null} class="community-discuss-category-about">{category.description}</span>
           <span class="community-discuss-category-count">
             {category.threads}<span e:if={category.lastAgo !== ""}> &middot; active {category.lastAgo}</span>

@@ -15,7 +15,8 @@ import type { ReplyNotificationData } from "../../models";
 //     </body>
 //   </html>
 //
-// data is what replyNotificationData(reply, thread) returns.
+// data is what replyNotificationData(reply, thread, urls) returns. The app
+// builds the two URLs in urls, and the links of this body are those URLs.
 
 <ReplyNotificationBody (data: ReplyNotificationData)>
   <div class="community-discuss-reply-notification">

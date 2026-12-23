@@ -1,6 +1,6 @@
-import { Request, Response, redirect } from "@elements/app";
+import { AuthError, Request, Response } from "@elements/app";
 import { listCategories } from "../../categories";
-import { authorize, currentUser, discussOptions } from "../../configure";
+import { authorize, currentUser } from "../../configure";
 import { CommunityDiscussAction } from "../../models";
 
 /** A category the new thread form offers. */
@@ -12,25 +12,32 @@ export interface CategoryChoice {
 /** What the new thread page shows. */
 export interface NewThreadData {
   title: string;
-  path: string;
   categories: CategoryChoice[];
 
   /** The id of the category chosen when the page opens, or "" with no category. */
   categoryId: string;
 }
 
+/** The links of the new thread page. The app's page passes them to `<NewThread>`. */
+export interface NewThreadLinks {
+  /** The discussions page, for the link back and for Cancel. */
+  discussions: string;
+
+  /** The page of the thread with an id. The page opens the new thread with it. */
+  thread: (id: string) => string;
+}
+
 /**
- * Loads the new thread page. An app routes it at `<path>/new`. A visitor
- * who is not signed in is sent to the sign-in page. `req.query.category` is
- * the slug of the category chosen when the page opens.
+ * Loads the new thread page. It throws an AuthError for a visitor who is
+ * not signed in, which the app answers as it answers every signed-out
+ * request, such as with its sign-in page. `req.query.category` is the slug
+ * of the category chosen when the page opens.
  *
  * @server
  */
 export default function load(req: Request, res: Response): NewThreadData {
-  const options = discussOptions();
-
   if (currentUser() === null) {
-    redirect(`${options.signInPath}?next=${encodeURIComponent(`${options.path}/new`)}`);
+    throw new AuthError();
   }
 
   authorize(CommunityDiscussAction.Post, { operation: "new thread page" });
@@ -41,7 +48,6 @@ export default function load(req: Request, res: Response): NewThreadData {
 
   return {
     title: "New thread",
-    path: options.path,
     categories: categories.map((category) => ({ id: category.id, name: category.name })),
     categoryId: chosen?.id ?? "",
   };

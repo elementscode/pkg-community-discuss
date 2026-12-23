@@ -258,9 +258,6 @@ export interface ReferenceSource {
   /** The thread's title. */
   title: string;
 
-  /** The URL of the post: the `siteUrl` option, the `path` option and the thread. */
-  url: string;
-
   /** Who wrote or edited the post. */
   byUserId: string;
 }
@@ -308,10 +305,11 @@ export interface Post {
 /** A thread as a row of a list shows it. */
 export interface ThreadListItem {
   id: string;
-  href: string;
   title: string;
   categoryName: string;
-  categoryHref: string;
+
+  /** The category's slug, which a list gives to its `links.category`. */
+  categorySlug: string;
   author: Person;
   ago: string;
   pinned: boolean;
@@ -339,13 +337,65 @@ export interface Paging {
   total: number;
 }
 
-/** The URL of a page of a list. base is the list's URL, with its query when it has one. */
-export function pageHref(base: string, page: number): string {
-  if (page <= 1) {
-    return base;
+/**
+ * The link to a page of the list the browser is on: a query such as
+ * "?page=2", which the browser adds to the address it has. words is what a
+ * search page searched for, and it is kept as "q".
+ */
+export function pageQuery(page: number, words: string = ""): string {
+  const params = new URLSearchParams();
+
+  if (words !== "") {
+    params.set("q", words);
   }
 
-  return `${base}${base.includes("?") ? "&" : "?"}page=${page}`;
+  params.set("page", String(Math.max(1, page)));
+
+  return `?${params.toString()}`;
+}
+
+/** The part of a thread page's address that names one reply: "#reply-" and the reply's id. */
+export function replyFragment(replyId: string): string {
+  return `#reply-${replyId}`;
+}
+
+/**
+ * The links of the row under a list page's header. Each page that shows the
+ * row has them in its own links.
+ */
+export interface PageHeadLinks {
+  /** The discussions page, for the tab of all threads. */
+  discussions: string;
+
+  /** The page of the category with a slug, for that category's tab. */
+  category: (slug: string) => string;
+
+  /**
+   * The search page, which the search box sends its words to as "q". The
+   * search page leaves it out, and its search box asks the page's own address.
+   */
+  search?: string;
+}
+
+/** The links of a list of threads. */
+export interface ThreadListLinks {
+  /** The page of the thread with an id. */
+  thread: (id: string) => string;
+
+  /** The page of the category with a slug. */
+  category: (slug: string) => string;
+}
+
+/**
+ * The two URLs a reply's notification email links to. The app builds each
+ * from `getAppUrl()` and its own route of the thread page.
+ */
+export interface ReplyNotificationUrls {
+  /** The reply on the thread's page: the thread page's URL and `replyFragment(reply.id)`. */
+  replyUrl: string;
+
+  /** The thread's page, where the person stops following. */
+  threadUrl: string;
 }
 
 /**

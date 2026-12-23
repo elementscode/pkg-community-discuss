@@ -1,6 +1,6 @@
 import "./style.css";
 import "../../templates/page-head/style.css";
-import type { CategoriesData } from "./index";
+import type { CategoriesData, CategoriesLinks } from "./index";
 import { Badge } from "@elements/ui/badge";
 import { Button } from "@elements/ui/button";
 import { Field } from "@elements/ui/field";
@@ -98,6 +98,7 @@ function onArchive(view: View, ui: Ui, row: CategoryRow): void {
 
 <Categories (
   data: CategoriesData,
+  links: CategoriesLinks,
   private view: View = { rows: data.categories },
   private form: CategoryForm = { id: "", name: "", slug: "", description: "" },
   private ui: Ui = { busy: "", error: "", formError: "" },
@@ -106,7 +107,7 @@ function onArchive(view: View, ui: Ui, row: CategoryRow): void {
     <PageHeader
       title={data.title}
       description="The groups a thread is posted in, in the order the tabs list them."
-      backHref={data.path}
+      backHref={links.discussions}
       backText="Discussions"
     />
 
@@ -128,7 +129,7 @@ function onArchive(view: View, ui: Ui, row: CategoryRow): void {
           <tbody>
             <tr e:for={row of view.rows}>
               <TableCell>
-                <a href={`${data.path}/c/${row.slug}`}>{row.name}</a>
+                <a href={links.category(row.slug)}>{row.name}</a>
                 <Badge e:if={row.archived} variant="neutral">Archived</Badge>
               </TableCell>
               <TableCell>{row.description ?? ""}</TableCell>

@@ -1,13 +1,22 @@
 import "./style.css";
 import "../../templates/page-head/style.css";
-import type { ThreadData } from "./index";
+import type { ThreadData, ThreadLinks } from "./index";
 import { Avatar } from "@elements/ui/avatar";
 import { Badge, BadgeLink } from "@elements/ui/badge";
 import { Button, ButtonLink } from "@elements/ui/button";
 import { Icon } from "@elements/ui/icon";
 import { Input } from "@elements/ui/input";
 import { Textarea } from "@elements/ui/textarea";
-import { Post, REACTION_KINDS, ReactionKind, Reference, countText, reactionEmoji, reactionName } from "../../models";
+import {
+  Post,
+  REACTION_KINDS,
+  ReactionKind,
+  Reference,
+  countText,
+  reactionEmoji,
+  reactionName,
+  replyFragment,
+} from "../../models";
 import {
   ThreadState,
   editReply,
@@ -307,13 +316,13 @@ function participants(thread: ThreadState): Post["author"][] {
 
 // One reply, top-level or nested.
 <ReplyCard (post: Post, view: View, ui: Ui, data: ThreadData, nested: boolean = false)>
-  <div id={`reply-${post.id}`} class={["community-discuss-post", nested && "is-nested", post.removed && "is-removed"]}>
+  <div id={replyFragment(post.id).slice(1)} class={["community-discuss-post", nested && "is-nested", post.removed && "is-removed"]}>
     <div class="community-discuss-post-head">
       <Avatar src={post.author.avatarUrl ?? ""} alt={post.author.name} size="sm" />
       <span class="community-discuss-post-name">{post.author.name}</span>
       <span e:if={post.author.badge} class="community-discuss-chip">{post.author.badge}</span>
       <span e:if={post.author.userId === view.thread.post.author.userId} class="community-discuss-chip">Author</span>
-      <a class="community-discuss-post-time" href={`#reply-${post.id}`}><time datetime={post.createdAt.toISOString()}>{post.ago}</time></a>
+      <a class="community-discuss-post-time" href={replyFragment(post.id)}><time datetime={post.createdAt.toISOString()}>{post.ago}</time></a>
       <span e:if={post.edited && !post.removed} class="community-discuss-post-edited">edited</span>
     </div>
 
@@ -359,6 +368,7 @@ function participants(thread: ThreadState): Post["author"][] {
 
 <Thread (
   data: ThreadData,
+  links: ThreadLinks,
   private view: View = { thread: data.thread },
   private ui: Ui = {
     body: "",
@@ -381,9 +391,9 @@ function participants(thread: ThreadState): Post["author"][] {
   >
     <div class="community-discuss-thread-main">
       <p class="community-discuss-back">
-        <a href={data.path}><Icon name="chevron-left" size={14} /> Discussions</a>
+        <a href={links.discussions}><Icon name="chevron-left" size={14} /> Discussions</a>
         <span class="community-discuss-back-sep" aria-hidden="true">/</span>
-        <a href={view.thread.categoryHref}>{view.thread.categoryName}</a>
+        <a href={links.category(view.thread.categorySlug)}>{view.thread.categoryName}</a>
       </p>
 
       <h1 class="community-discuss-thread-title">{view.thread.title}</h1>
@@ -468,7 +478,7 @@ function participants(thread: ThreadState): Post["author"][] {
         </form>
 
         <p e:if={data.viewer === null && !view.thread.locked} class="community-discuss-join">
-          <a href={data.signInHref}>Sign in</a> to reply.
+          <a href={links.signIn}>Sign in</a> to reply.
         </p>
       </section>
     </div>

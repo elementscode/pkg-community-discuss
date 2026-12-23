@@ -9,7 +9,9 @@ import { pageOf, paging, threadListItems } from "../../views";
 export interface CategoryItem {
   id: string;
   name: string;
-  href: string;
+
+  /** The category's slug, which the page gives to its `links.category`. */
+  slug: string;
   description: string | null;
 
   /** "12 threads". */
@@ -19,14 +21,9 @@ export interface CategoryItem {
   lastAgo: string;
 }
 
-/**
- * What the discussions page shows. title is the page's title, for the
- * app's <title>. path is the discussions path from the app's config, and
- * the links in the page start with it.
- */
+/** What the discussions page shows. title is the page's title, for the app's <title>. */
 export interface DiscussionsData {
   title: string;
-  path: string;
   categories: CategoryItem[];
 
   /** Every thread that is not removed: pinned first, then by latest activity. */
@@ -39,13 +36,36 @@ export interface DiscussionsData {
 
   /** Whether somebody is signed in. A visitor is offered the sign-in page. */
   signedIn: boolean;
-  signInHref: string;
+}
+
+/** The links of the discussions page. The app's page passes them to `<Discussions>`. */
+export interface DiscussionsLinks {
+  /** The discussions page itself, for the tab of all threads. */
+  discussions: string;
+
+  /** The page of the category with a slug. */
+  category: (slug: string) => string;
+
+  /** The page of the thread with an id. */
+  thread: (id: string) => string;
+
+  /** The search page, which the search box sends its words to as "q". */
+  search: string;
+
+  /** The new thread page. */
+  newThread: string;
+
+  /** The categories page, which a moderator is offered. */
+  categories: string;
+
+  /** The app's sign-in page, offered to a visitor who is not signed in. */
+  signIn: string;
 }
 
 /**
  * Loads the discussions page: the categories and one page of every thread.
- * An app routes it at `<path>`. The page number is `req.query.page`. It has
- * a route's signature, so an app's route passes its own req and res.
+ * The page number is `req.query.page`. It has a route's signature, so an
+ * app's route passes its own req and res.
  *
  * @server
  */
@@ -62,7 +82,7 @@ export default function load(req: Request, res: Response): DiscussionsData {
     return {
       id: category.id,
       name: category.name,
-      href: `${options.path}/c/${category.slug}`,
+      slug: category.slug,
       description: category.description,
       threads: countText(category.threadCount, "thread", "threads"),
       lastAgo: category.lastActivityAt === null ? "" : ago(category.lastActivityAt, now),
@@ -71,13 +91,11 @@ export default function load(req: Request, res: Response): DiscussionsData {
 
   return {
     title: "Discussions",
-    path: options.path,
     categories,
     threads: threadListItems(listThreads({ ...filter, page: pages.page })),
     paging: pages,
     canPost: userId !== null && allowed(CommunityDiscussAction.Post, { operation: "createThread" }),
     canModerate,
     signedIn: userId !== null,
-    signInHref: `${options.signInPath}?next=${encodeURIComponent(options.path)}`,
   };
 }

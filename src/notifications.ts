@@ -1,6 +1,5 @@
 import { userOf } from "./configure";
-import { Reply, ReplyNotificationData, Thread } from "./models";
-import { threadUrl } from "./threads";
+import { Reply, ReplyNotificationData, ReplyNotificationUrls, Thread } from "./models";
 
 /* The most characters of a reply an email quotes. */
 const EXCERPT_LENGTH = 600;
@@ -16,14 +15,19 @@ function excerptOf(body: string): string {
 
 /**
  * What the `ReplyNotificationBody` email template shows for one reply: who
- * wrote it, the thread's title, the start of the reply and the URLs of the
- * reply and of the thread. The author's name comes from the app's `user`
- * hook. An app calls it in its `onReplied` hook and sends one email to each
- * follower.
+ * wrote it, the thread's title, the start of the reply and the two URLs
+ * the email links to. The app builds both URLs and passes them as `urls`,
+ * because only the app knows its address and the route of its thread page.
+ * The author's name comes from the app's `user` hook. An app calls it in
+ * its `onReplied` hook and sends one email to each follower.
  *
  * @server
  */
-export function replyNotificationData(reply: Reply, thread: Thread): ReplyNotificationData {
+export function replyNotificationData(
+  reply: Reply,
+  thread: Thread,
+  urls: ReplyNotificationUrls,
+): ReplyNotificationData {
   const author = userOf(reply.authorUserId);
 
   return {
@@ -31,7 +35,7 @@ export function replyNotificationData(reply: Reply, thread: Thread): ReplyNotifi
     threadTitle: thread.title,
     authorName: author?.name?.trim() || "Member",
     excerpt: excerptOf(reply.body),
-    replyUrl: threadUrl(thread.id, reply.id),
-    threadUrl: threadUrl(thread.id),
+    replyUrl: urls.replyUrl,
+    threadUrl: urls.threadUrl,
   };
 }

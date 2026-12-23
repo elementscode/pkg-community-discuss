@@ -1,4 +1,4 @@
-import { discussOptions, findReferences, userOf } from "./configure";
+import { findReferences, userOf } from "./configure";
 import { Paging, Person, Post, Reference, Reply, Thread, ThreadListItem, ThreadSummary, ago, linkReferences, safeReferenceUrl } from "./models";
 import { reactionCounts } from "./reactions";
 import { listReplies } from "./threads";
@@ -43,7 +43,6 @@ export function people(userIds: (string | null)[]): Map<string, Person> {
  * @server
  */
 export function threadListItems(summaries: ThreadSummary[]): ThreadListItem[] {
-  const path = discussOptions().path;
   const now = new Date();
   const ids: (string | null)[] = [];
 
@@ -56,10 +55,9 @@ export function threadListItems(summaries: ThreadSummary[]): ThreadListItem[] {
   return summaries.map((summary) => {
     return {
       id: summary.id,
-      href: `${path}/threads/${summary.id}`,
       title: summary.title,
       categoryName: summary.categoryName,
-      categoryHref: `${path}/c/${summary.categorySlug}`,
+      categorySlug: summary.categorySlug,
       author: known.get(summary.authorUserId)!,
       ago: ago(summary.createdAt, now),
       pinned: summary.pinned,
