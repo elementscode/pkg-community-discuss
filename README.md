@@ -4,8 +4,8 @@ A community forum, or discussion board, for an app: categories, threads,
 replies one level deep, reactions, following a thread, moderation and
 search. It adds six pages and the body of one email. The app's hooks say who
 the current person is and how a person is shown, so the forum uses the app's
-own users. A thread's body and a reply are Markdown, and HTML in the text is
-shown as text.
+own users. A thread's body and a reply are Markdown, HTML in the text is
+shown as text, and an image in the text is shown as a link to its address.
 
 Its page: https://elements.dev/packages/@elements/community-discuss
 

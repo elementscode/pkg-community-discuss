@@ -1,21 +1,24 @@
 import "./style.css";
 import { MessageResponse } from "@elements/ui/message";
+import { imagesAsLinks } from "../../models";
 
 // Body: the Markdown of a thread or a reply, rendered as HTML. The renderer
 // is the one in @elements/ui. HTML in the text passes only its allowlist of
-// safe tags and attributes, and a link or an image keeps only an http, https
-// or mailto address or a path of this site, so what a person wrote cannot
-// run script in the page of whoever reads it.
+// safe tags and attributes, and a link keeps only an http, https or mailto
+// address or a path of this site, so what a person wrote cannot run script
+// in the page of whoever reads it. The page loads no image from the text:
+// an image a person wrote is drawn as a link with the image's words, and no
+// address is allowed as the source of an image.
 //
 //   <Body markdown={post.markdown} />
 
 <Body (markdown: string, class: string = "")>
   <div class={["community-discuss-body", class]}>
     <MessageResponse
-      {markdown}
+      markdown={imagesAsLinks(markdown)}
       parseIncompleteMarkdown={false}
       allowedLinkPrefixes={["https://", "http://", "mailto:", "/", "#"]}
-      allowedImagePrefixes={["https://", "http://", "/"]}
+      allowedImagePrefixes={[]}
       allowDataImages={false}
       linkSafety={false}
       copyCode={false}
