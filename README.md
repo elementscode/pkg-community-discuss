@@ -244,12 +244,12 @@ communityDiscuss.configure({}, {
 With `@elements/community-issues` installed, a post that says `#12` shows
 issue 12 as a link with its title and status, and the issue's timeline names
 the thread. The SaaS scaffold's two hooks are `issueReferences` and
-`noteIssueMention` in `apps/saas/app/shared/community.ts`, passed as
-`references` and `onReferenced`.
+`noteIssueMention` in `app/shared/community.ts` of the saas scaffold, passed
+as `references` and `onReferenced`.
 
-The SaaS scaffold shows this package in a full app:
-`apps/saas/setup/packages.ts` and
-`apps/saas/app/pages/community/discussions/template.ehtml`.
+`elements scaffold show saas` describes the saas scaffold, which uses this
+package in `setup/packages.ts` and
+`app/pages/community/discussions/template.ehtml`.
 
 ## Exports
 
@@ -376,12 +376,11 @@ communityDiscuss.configure({}, {
 });
 ```
 
-In development the `config.jsoc` of a new app sets `email.live` to `false`,
-so Elements sends no email and writes each email, with its links, to the
-app's log, which `elements logs` prints. `email()` sends when it is called,
-before the reply is committed. The SaaS scaffold schedules a job in the hook,
-and the job sends after the commit:
-`apps/saas/app/jobs/send-reply-notification.ts`.
+In development the `config.jsoc` of a new app sets `email.live` to `false`, so
+Elements sends no email and writes each email, with its links, to the app's
+log, which `elements logs` prints. `email()` sends when it is called, before
+the reply is committed. The SaaS scaffold schedules a job in the hook, and the
+job sends after the commit: `app/jobs/send-reply-notification.ts`.
 
 A real app sends it with `@elements/email`, which adds a layout, a record of
 each message and a suppression list.
