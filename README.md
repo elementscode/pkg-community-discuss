@@ -135,23 +135,20 @@ reply notification in `onReplied`.
 
 ### Sample Data
 
-`sample` fills a forum for development with categories, threads, replies
-and reactions, written by the users whose ids it is given.
-`elements run app/scripts/sample.ts` runs this file:
+`elements run app/scripts/sample.ts` runs this file, and
+`communityDiscuss.sample()` writes categories, threads, replies and reactions
+by the sample users of `@elements/auth` in development only:
 
 ```ts app/scripts/sample.ts
 import "../../setup";
 import * as auth from "@elements/auth";
 import * as communityDiscuss from "@elements/community-discuss";
 
-function main(): void {
-  try {
-    console.log(communityDiscuss.sample({ authors: auth.listUsers().map((user) => user.id) }));
-    process.exit(0);
-  } catch (err) {
-    console.error(err);
-    process.exit(1);
-  }
+async function main(): Promise<void> {
+  const people = auth.sample();
+
+  console.log(communityDiscuss.sample({ authors: people.all.map((user) => user.id) }));
+  process.exit(0);
 }
 
 main();
