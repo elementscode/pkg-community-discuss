@@ -34,6 +34,7 @@ export {
   updateThread,
 } from "./threads";
 export { reactionCounts, toggleReaction } from "./reactions";
+export { SampleCounts, SampleOptions, sample } from "./sample";
 export { SearchResult, SearchRow, searchThreads } from "./search";
 export {
   ThreadState,

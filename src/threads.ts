@@ -327,6 +327,23 @@ function reportReferences(thread: Thread, replyId: string | null, body: string, 
  * @server
  */
 export function recordThread(input: NewThread): Thread {
+  return writeThread(input, null);
+}
+
+/** The id and the instant `sample` gives a thread it writes into the past. */
+export interface ThreadStamp {
+  id: string;
+  at: Date;
+}
+
+/**
+ * Does what recordThread does. With a stamp, the thread has the stamp's id
+ * and was started at the stamp's instant, not now. Only `sample` passes one,
+ * and the package's index does not export this function.
+ *
+ * @server
+ */
+export function writeThread(input: NewThread, stamp: ThreadStamp | null): Thread {
   const title = checkedTitle(input.title);
   const body = checkedBody(input.body, THREAD_BODY_LENGTH);
   const category = findCategory(input.categoryId);
@@ -338,11 +355,17 @@ export function recordThread(input: NewThread): Thread {
   return db.tx(() => {
     const thread = db.query<Thread>`
       insert into communityDiscuss.threads as t (
+        id,
+        createdAt,
+        lastActivityAt,
         categoryId,
         authorUserId,
         title,
         body
       ) values (
+        coalesce(${stamp?.id ?? null}::uuid, uuidGenerateV7()),
+        coalesce(${stamp?.at ?? null}::timestamptz, now()),
+        coalesce(${stamp?.at ?? null}::timestamptz, now()),
         ${category.id},
         ${input.authorUserId},
         ${title},
@@ -369,6 +392,17 @@ export function recordThread(input: NewThread): Thread {
  * @server
  */
 export function recordReply(input: NewReply): Reply {
+  return writeReply(input, null);
+}
+
+/**
+ * Does what recordReply does. With an instant, the reply was written then,
+ * not now. Only `sample` passes one, and the package's index does not export
+ * this function.
+ *
+ * @server
+ */
+export function writeReply(input: NewReply, at: Date | null): Reply {
   const body = checkedBody(input.body, REPLY_BODY_LENGTH);
 
   return db.tx(() => {
@@ -392,11 +426,13 @@ export function recordReply(input: NewReply): Reply {
 
     const reply = db.query<Reply>`
       insert into communityDiscuss.replies as r (
+        createdAt,
         threadId,
         parentReplyId,
         authorUserId,
         body
       ) values (
+        coalesce(${at}::timestamptz, now()),
         ${thread.id},
         ${parentReplyId}::uuid,
         ${input.authorUserId},

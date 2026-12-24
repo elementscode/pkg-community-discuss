@@ -11,7 +11,7 @@ import { ADA, BEN, category, reply, thread } from "./test-data";
 
 /*
  * The README's examples of what an app writes now that the package holds no
- * path and no URL: the links each wrapper page passes, and the onReplied
+ * path and no URL: the links each page of the app passes, and the onReplied
  * hook that builds the two URLs of the email. The build type checks them
  * here, and the test runs the hook. APP_URL stands for getAppUrl() of
  * @elements/app, which a package's own test has no app to ask.

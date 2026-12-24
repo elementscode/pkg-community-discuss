@@ -53,10 +53,8 @@ communityDiscuss.configure({}, {
 });
 ```
 
-The package has no rule of its own for who may post: `authorize` decides,
-and `() => true` lets every person post and moderate. To let only a person
-with a plan post, the `Post` case also checks
-`(await billing.currentPlan(user.id)) !== null` of `@elements/billing`.
+`authorize` alone decides who may post, and `() => true` lets every person
+post and moderate.
 
 ### Routes
 
@@ -135,6 +133,30 @@ reply notification in `onReplied`.
 `elements scaffold show saas` describes an app with
 `@elements/community-discuss`.
 
+### Sample Data
+
+`sample` fills a forum for development with categories, threads, replies
+and reactions, written by the users whose ids it is given.
+`elements run app/scripts/sample.ts` runs this file:
+
+```ts app/scripts/sample.ts
+import "../../setup";
+import * as auth from "@elements/auth";
+import * as communityDiscuss from "@elements/community-discuss";
+
+function main(): void {
+  try {
+    console.log(communityDiscuss.sample({ authors: auth.listUsers().map((user) => user.id) }));
+    process.exit(0);
+  } catch (err) {
+    console.error(err);
+    process.exit(1);
+  }
+}
+
+main();
+```
+
 ## Exports
 
 `@elements/community-discuss` exports `configure`, the types and enums of
@@ -160,6 +182,7 @@ person as an argument.
 | `toggleReaction(threadId, replyId, userId, kind)`, `reactionCounts(threadId, viewerUserId)` | Reactions. |
 | `searchThreads(words, page?, pageSize?)` | Postgres full-text search over titles, bodies and replies, in the `english` configuration. |
 | `replyNotificationData(reply, thread, { replyUrl, threadUrl })` | The data of the reply notification email. |
+| `sample({ authors, threads?, months?, today? })` | Sample data, counted as `{ categories, threads, replies, reactions }`. The first of `authors` writes for the team. Left out, `threads` is 40 (at most 46), `months` is 6 and `today` is the server's day, as `"2026-12-24"`. It adds categories to a forum with none, calls `onThreadCreated` and `onReplied` for each post, adds nothing on a second call, and throws a `ForbiddenError` on a deploy machine. |
 | `replyFragment(replyId)` | `#reply-` and the reply's id. |
 | `pageQuery(page, words?)` | `?page=2` or `?q=logs&page=2`. |
 
@@ -191,9 +214,8 @@ Each hook may return a promise, and the package awaits it.
 | `onReferenced` | `(reference: Reference, from: ReferenceSource) => unknown` | Called once for each reference, inside the transaction of the write that adds it. `from` is `{ threadId, replyId, title, byUserId }`, and `replyId` is null for the thread's own body. |
 
 `about` is `{ userId, operation, categoryId?, threadId?, replyId?, title?,
-body? }`. `userId` is the answer of `currentUserId`, and `title` and `body`
-are the text being posted. A `Thread` and a `Reply` have `createdAt` and the
-columns of their table under Tables, without `searchVector`.
+body? }`. A `Thread` and a `Reply` have `createdAt` and the columns of their
+table under Tables, without `searchVector`.
 
 `onReplied` sends the reply notification with `email()` of `@elements/app`
 and the app's own `@email` template, which holds `<ReplyNotificationBody>`.
@@ -237,13 +259,6 @@ communityDiscuss.configure({}, {
 });
 ```
 
-`ReplyNotificationData` has `subject`, `threadTitle`, `authorName`,
-`excerpt` (at most 600 characters), `replyUrl` and `threadUrl`.
-
-With `@elements/community-issues` installed, `references` and `onReferenced`
-make `#12` in a post a link to issue 12, and the issue's timeline names the
-thread.
-
 ## Pages
 
 Each import path starts with `@elements/community-discuss/pages/`. The
@@ -264,11 +279,11 @@ drawn when it is `null`.
 `(slug: string) => string`, and every other link is a `string`. The links
 type is the data type's name with `Links` in place of `Data`.
 
-`load` of `new-thread` throws an `AuthError` for a visitor. The wrapper of
-the category page ends its `newThread` link with `?category=` and
-`data.slug`, and the new thread page opens with that category chosen. Every
-open page of a thread reads the posts again when anybody replies, edits,
-reacts or moderates.
+`load` of `new-thread` throws an `AuthError` for a visitor. The app's
+category page ends its `newThread` link with `?category=` and `data.slug`,
+and the new thread page opens with that category chosen. Every open page of
+a thread reads the posts again when anybody replies, edits, reacts or
+moderates.
 
 ## Configuration
 
@@ -288,8 +303,6 @@ The app's section is `communityDiscuss: { pageSize: 25 }`, passed as
 | `Read` | The `discussions`, `category`, `thread` and `search` pages, and `refreshThread`. |
 | `Post` | The `new-thread` page and the `@rpc` functions marked `Post` under Exports. |
 | `Moderate` | The `categories` page, the `@rpc` functions marked `Moderate`, and editing or removing another person's post. |
-
-The package has no rate limit and no spam filter.
 
 A removed post keeps its row. A removed reply shows "This reply was
 removed.", and its text is sent to no browser. A removed thread is left out
@@ -313,15 +326,11 @@ with no foreign key.
 
 `lastActivityAt` is the instant of the thread's latest reply. An archived
 category keeps its threads and its page and takes no new thread. A reply
-answers only a top-level reply of the same thread, a person leaves each
-reaction once on a post, and a category with threads cannot be deleted.
+answers only a top-level reply of the same thread, and a person leaves each
+reaction once on a post.
 
 ## Enums
 
 | TypeScript enum | Postgres type | Values |
 |---|---|---|
 | `ReactionKind` | `communityDiscuss.reactionKind` | `thumbsUp`, `thumbsDown`, `laugh`, `hooray`, `confused`, `heart`, `rocket`, `eyes` |
-
-## Tests
-
-`elements test` runs the package's tests.
