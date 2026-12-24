@@ -5,7 +5,7 @@ import { Badge } from "@elements/ui/badge";
 import { Button } from "@elements/ui/button";
 import { Empty } from "@elements/ui/empty";
 import { Field } from "@elements/ui/field";
-import { FormSection } from "@elements/ui/form-section";
+import { FormRow, FormSection } from "@elements/ui/form-section";
 import { Icon } from "@elements/ui/icon";
 import { Input } from "@elements/ui/input";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@elements/ui/item";
@@ -164,18 +164,20 @@ function onArchive(view: View, ui: Ui, row: CategoryRow): void {
 
     <p class="community-discuss-categories-error" role="alert">{ui.error}</p>
 
-    <form onsubmit={() => onSave(view, form, ui)}>
+    <form class="community-discuss-categories-form" onsubmit={() => onSave(view, form, ui)}>
       <FormSection
         title={form.id === "" ? "Add a category" : "Rename a category"}
         description="A renamed category keeps its address, so links to it keep working."
       >
-        <Field label="Name" error={ui.formError}>
-          <Input name="name" value={form.name} maxlength={80} required />
-        </Field>
+        <FormRow>
+          <Field label="Name" error={ui.formError}>
+            <Input name="name" value={form.name} maxlength={80} required />
+          </Field>
 
-        <Field label="Description">
-          <Input name="description" value={form.description} maxlength={200} />
-        </Field>
+          <Field label="Description">
+            <Input name="description" value={form.description} maxlength={200} />
+          </Field>
+        </FormRow>
 
         <Button slot="footer" type="submit" variant="primary" loading={ui.busy === "save"}>Save</Button>
         <Button slot="footer" variant="ghost" disabled={form.id === ""} onclick={() => clear(form, ui)}>Cancel</Button>

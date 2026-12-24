@@ -33,4 +33,11 @@
     color: var(--danger-ink);
     font-size: var(--text-sm);
   }
+
+  /* The name and the description are one row as wide as the list of
+     categories over them. The class is written twice so this rule holds
+     whichever of the two stylesheets the browser reads last. */
+  .community-discuss-categories-form.community-discuss-categories-form :is(.form-section, .form-footer) {
+    --form-section-fields: 100%;
+  }
 }
