@@ -1,6 +1,6 @@
 # @elements/community-discuss
 
-A discussion board for an app: categories, threads, replies one level deep,
+A community forum, or discussion board, for an app: categories, threads, replies one level deep,
 reactions, following a thread, moderation and search. It adds six pages and
 the body of one email. It has no users table: the app's hooks say who the
 current person is and how a person is shown.
