@@ -1,5 +1,6 @@
-import { findReferences, userOf } from "./configure";
-import { Paging, Person, Post, Reference, Reply, Thread, ThreadListItem, ThreadSummary, ago, linkReferences, safeReferenceUrl } from "./models";
+import { listCategories } from "./categories";
+import { allowed, findReferences, userOf } from "./configure";
+import { CategoryWithCounts, CommunityDiscussAction, Paging, Person, Post, Reference, Reply, Thread, ThreadListItem, ThreadSummary, ago, linkReferences, safeReferenceUrl } from "./models";
 import { reactionCounts } from "./reactions";
 import { listReplies } from "./threads";
 
@@ -7,6 +8,26 @@ import { listReplies } from "./threads";
    person's name comes from the app's user hook, a time is written as text,
    and the references of a body are resolved through the app's references
    hook. None of it is stored. */
+
+/**
+ * The categories the app's `authorize` hook lets the current person read,
+ * archived ones included. The hook is asked for Read about each category by
+ * its id, so an app that keeps a category for some of its people answers
+ * here, and a list, a search and a count hold only the threads of these.
+ *
+ * @server
+ */
+export function readableCategories(operation: string): CategoryWithCounts[] {
+  const readable: CategoryWithCounts[] = [];
+
+  for (const category of listCategories(true)) {
+    if (allowed(CommunityDiscussAction.Read, { operation, categoryId: category.id })) {
+      readable.push(category);
+    }
+  }
+
+  return readable;
+}
 
 /**
  * How each person is shown, from the app's `user` hook, which is called

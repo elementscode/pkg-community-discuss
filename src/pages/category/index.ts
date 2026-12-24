@@ -1,9 +1,9 @@
 import { Request, Response } from "@elements/app";
-import { findCategoryBySlug, listCategories } from "../../categories";
+import { findCategoryBySlug } from "../../categories";
 import { allowed, authorize, discussOptions } from "../../configure";
 import { CommunityDiscussAction, Paging, ThreadListItem } from "../../models";
 import { countThreads, listThreads } from "../../threads";
-import { pageOf, paging, threadListItems } from "../../views";
+import { pageOf, paging, readableCategories, threadListItems } from "../../views";
 
 /** What the page of one category shows. */
 export interface CategoryData {
@@ -69,6 +69,10 @@ export default function load(req: Request, res: Response): CategoryData {
   const userId = authorize(CommunityDiscussAction.Read, { operation: "category page" });
   const options = discussOptions();
   const category = findCategoryBySlug(String(req.params?.slug ?? ""));
+
+  // The hook is asked again about this category, by its id.
+  authorize(CommunityDiscussAction.Read, { operation: "category page", categoryId: category.id });
+
   const canModerate = allowed(CommunityDiscussAction.Moderate, { operation: "moderate", categoryId: category.id });
   const filter = { categoryId: category.id, includeRemoved: canModerate };
   const pages = paging(pageOf(req.query?.page), countThreads(filter), options.pageSize);
@@ -84,9 +88,11 @@ export default function load(req: Request, res: Response): CategoryData {
     slug: category.slug,
     description: category.description,
     archived,
-    categories: listCategories().map((each) => {
-      return { id: each.id, name: each.name, slug: each.slug };
-    }),
+    categories: readableCategories("category page")
+      .filter((each) => each.archivedAt === null)
+      .map((each) => {
+        return { id: each.id, name: each.name, slug: each.slug };
+      }),
     threads: threadListItems(listThreads({ ...filter, page: pages.page })),
     paging: pages,
     canPost: mayPost,

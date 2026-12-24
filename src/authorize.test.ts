@@ -426,7 +426,9 @@ test("authorize", () => {
 
     community(ADA);
 
-    assert(throws(() => editReply(made.answer.id, "Ada was here")) instanceof ForbiddenError);
+    // The reply is removed, so it takes no edit: it is not found.
+    assert(throws(() => editReply(made.answer.id, "Ada was here")) instanceof NotFoundError);
+    assert(throws(() => editReply(reply(made.started.id, "Ben's other").id, "Ada was here")) instanceof ForbiddenError);
     assert(throws(() => restorePost(made.started.id, made.answer.id)) instanceof ForbiddenError);
     assert(throws(() => pinThread(made.started.id, true)) instanceof ForbiddenError);
     assert(throws(() => lockThread(made.started.id, true)) instanceof ForbiddenError);

@@ -219,7 +219,13 @@ Each hook may return a promise, and the package awaits it.
 | `onReferenced` | `(reference: Reference, from: ReferenceSource) => unknown` | Called once for each reference, inside the transaction of the write that adds it. `from` is `{ threadId, replyId, title, byUserId }`, and `replyId` is null for the thread's own body. |
 
 `about` is `{ userId, operation, categoryId?, threadId?, replyId?, title?,
-body? }`. A `Thread` and a `Reply` have `createdAt` and the columns of their
+body? }`. For `Read` the package asks the hook about each category by its
+`categoryId`: the discussions page, the category page and the search page
+hold only the categories the hook allows and the threads of those
+categories, and the thread page and each `@rpc` function that returns a
+thread ask about the thread's `categoryId` before they read or write. A
+removed thread takes no reply, edit, reaction or follower, and a removed
+reply no edit, reaction or answer. A `Thread` and a `Reply` have `createdAt` and the columns of their
 table under Tables, without `searchVector`.
 
 `onReplied` sends the reply notification with `email()` of `@elements/app`

@@ -9,7 +9,7 @@ import {
 } from "./categories";
 import { allowed, authorize, authorizePoster } from "./configure";
 import { announceChange } from "./live";
-import { Category, CategoryRow, CommunityDiscussAction, NewCategory, Post, ReactionKind, REACTION_KINDS, Thread } from "./models";
+import { Category, CategoryRow, CommunityDiscussAction, NewCategory, Post, ReactionKind, REACTION_KINDS, Reply, Thread } from "./models";
 import { toggleReaction } from "./reactions";
 import {
   findReply,
@@ -98,8 +98,47 @@ function changed(threadId: string, viewerUserId: string | null): ThreadState {
  */
 export function refreshThread(threadId: string): ThreadState {
   const userId = authorize(CommunityDiscussAction.Read, { operation: "refreshThread", threadId });
+  const thread = readThread(threadId, "refreshThread");
 
-  return threadState(findThread(threadId), userId, allowed(CommunityDiscussAction.Moderate, { operation: "moderate", threadId }));
+  return threadState(thread, userId, allowed(CommunityDiscussAction.Moderate, { operation: "moderate", threadId }));
+}
+
+/* The stored thread a function is about, after the hook was asked for Read
+   about it with its category. Every function that returns the thread calls
+   it before it writes, so a person who may not read a thread is given
+   nothing of it and writes nothing to it. */
+function readThread(threadId: string, operation: string): Thread {
+  const thread = findThread(threadId);
+
+  authorize(CommunityDiscussAction.Read, { operation, threadId: thread.id, categoryId: thread.categoryId });
+
+  return thread;
+}
+
+/* A thread that takes a reply, an edit, a reaction or a follower: one the
+   person may read that is not removed. A removed thread is not found. */
+function openThread(threadId: string, operation: string): Thread {
+  const thread = readThread(threadId, operation);
+
+  if (thread.removedAt !== null) {
+    throw new NotFoundError("No thread has that id.");
+  }
+
+  return thread;
+}
+
+/* A reply that takes an edit, a reaction or an answer: one that is not
+   removed, of a thread that is open. A removed reply is not found. */
+function openReply(replyId: string, operation: string): Reply {
+  const reply = findReply(replyId);
+
+  openThread(reply.threadId, operation);
+
+  if (reply.removedAt !== null) {
+    throw new NotFoundError("No reply has that id.");
+  }
+
+  return reply;
 }
 
 /**
@@ -140,7 +179,14 @@ export function postReply(input: { threadId: string; parentReplyId: string | nul
     body: input.body,
   });
 
-  const thread = findThread(input.threadId);
+  const thread = openThread(input.threadId, "postReply");
+
+  // An answer to a reply is to a reply of this thread that is not removed.
+  if (input.parentReplyId !== null && input.parentReplyId !== undefined) {
+    if (openReply(input.parentReplyId, "postReply").threadId !== thread.id) {
+      throw new NotFoundError("No reply has that id.");
+    }
+  }
 
   if (thread.locked && !allowed(CommunityDiscussAction.Moderate, { operation: "moderate", threadId: thread.id })) {
     throw new ForbiddenError("This thread is locked.");
@@ -176,7 +222,7 @@ export function editThread(threadId: string, change: { title: string; body: stri
     body: change.body,
   });
 
-  const thread = findThread(threadId);
+  const thread = openThread(threadId, "editThread");
 
   checkOwnOrModerator(thread.authorUserId, userId, thread.id);
   updateThread(thread.id, change, userId);
@@ -191,7 +237,7 @@ export function editThread(threadId: string, change: { title: string; body: stri
  */
 export function editReply(replyId: string, body: string): ThreadState {
   const userId = authorizePoster(CommunityDiscussAction.Post, { operation: "editReply", replyId, body });
-  const reply = findReply(replyId);
+  const reply = openReply(replyId, "editReply");
 
   checkOwnOrModerator(reply.authorUserId, userId, reply.threadId);
   updateReply(reply.id, body, userId);
@@ -207,7 +253,7 @@ export function editReply(replyId: string, body: string): ThreadState {
  */
 export function removePost(threadId: string, replyId: string | null, reason: string | null): ThreadState {
   const userId = authorizePoster(CommunityDiscussAction.Post, { operation: "removePost", threadId, replyId: replyId ?? undefined });
-  const thread = findThread(threadId);
+  const thread = readThread(threadId, "removePost");
 
   if (replyId === null) {
     checkOwnOrModerator(thread.authorUserId, userId, thread.id);
@@ -233,7 +279,7 @@ export function removePost(threadId: string, replyId: string | null, reason: str
  */
 export function restorePost(threadId: string, replyId: string | null): ThreadState {
   const userId = authorizePoster(CommunityDiscussAction.Moderate, { operation: "restorePost", threadId, replyId: replyId ?? undefined });
-  const thread = findThread(threadId);
+  const thread = readThread(threadId, "restorePost");
 
   if (replyId === null) {
     restoreThread(thread.id);
@@ -258,6 +304,7 @@ export function restorePost(threadId: string, replyId: string | null): ThreadSta
 export function pinThread(threadId: string, pinned: boolean): ThreadState {
   const userId = authorizePoster(CommunityDiscussAction.Moderate, { operation: "pinThread", threadId });
 
+  readThread(threadId, "pinThread");
   setPinned(threadId, pinned);
 
   return changed(threadId, userId);
@@ -271,6 +318,7 @@ export function pinThread(threadId: string, pinned: boolean): ThreadState {
 export function lockThread(threadId: string, locked: boolean): ThreadState {
   const userId = authorizePoster(CommunityDiscussAction.Moderate, { operation: "lockThread", threadId });
 
+  readThread(threadId, "lockThread");
   setLocked(threadId, locked);
 
   return changed(threadId, userId);
@@ -289,6 +337,13 @@ export function react(threadId: string, replyId: string | null, kind: ReactionKi
     throw new NotFoundError("No reaction has that name.");
   }
 
+  // A reaction is to a thread, or to a reply of it, that is not removed.
+  if (replyId === null || replyId === undefined) {
+    openThread(threadId, "react");
+  } else if (openReply(replyId, "react").threadId !== threadId) {
+    throw new NotFoundError("No reply has that id.");
+  }
+
   toggleReaction(threadId, replyId, userId, kind);
 
   return changed(threadId, userId);
@@ -302,15 +357,16 @@ export function react(threadId: string, replyId: string | null, kind: ReactionKi
  */
 export function followThread(threadId: string, following: boolean): boolean {
   const userId = authorizePoster(CommunityDiscussAction.Post, { operation: "followThread", threadId });
-  const thread = findThread(threadId);
 
-  if (following) {
-    follow(thread.id, userId);
+  // A person follows a thread that is not removed, and stops following any
+  // thread they may read.
+  if (following === true) {
+    follow(openThread(threadId, "followThread").id, userId);
   } else {
-    unfollow(thread.id, userId);
+    unfollow(readThread(threadId, "followThread").id, userId);
   }
 
-  return following;
+  return following === true;
 }
 
 /**

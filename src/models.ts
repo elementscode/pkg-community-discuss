@@ -174,6 +174,9 @@ export interface ThreadSummary {
 export interface ThreadFilter {
   categoryId?: string;
 
+  /** Only threads of these categories. Left out, the threads of every category. */
+  categoryIds?: string[];
+
   /** Removed threads are left out unless this is true. */
   includeRemoved?: boolean;
 

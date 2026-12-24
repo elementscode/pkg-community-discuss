@@ -2,7 +2,7 @@ import { Request, Response } from "@elements/app";
 import { authorize, discussOptions } from "../../configure";
 import { CommunityDiscussAction, Paging, SearchHit, countText } from "../../models";
 import { searchThreads } from "../../search";
-import { pageOf, paging, threadListItems } from "../../views";
+import { pageOf, paging, readableCategories, threadListItems } from "../../views";
 
 /** What the search page shows. */
 export interface SearchData {
@@ -44,7 +44,10 @@ export default function load(req: Request, res: Response): SearchData {
   const options = discussOptions();
   const query = String(req.query?.q ?? "").trim();
   const asked = pageOf(req.query?.page);
-  const result = searchThreads(query, asked, options.pageSize);
+
+  // Only the categories the hook lets this person read are searched.
+  const readable = readableCategories("search page").map((category) => category.id);
+  const result = searchThreads(query, asked, options.pageSize, readable);
   const items = threadListItems(result.rows);
 
   return {

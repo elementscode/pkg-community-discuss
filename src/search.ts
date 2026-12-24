@@ -19,14 +19,20 @@ export interface SearchResult {
  * Postgres full-text search. The words are read as a search engine reads
  * them: quotes for a phrase, a minus to leave a word out. A thread is
  * returned once, with the words around its strongest match, the strongest
- * match first. Removed threads and removed replies are not searched.
+ * match first. Removed threads and removed replies are not searched. With
+ * `categoryIds`, only the threads of those categories are searched.
  *
  * @server
  */
-export function searchThreads(words: string, page: number = 1, pageSize: number = discussOptions().pageSize): SearchResult {
+export function searchThreads(
+  words: string,
+  page: number = 1,
+  pageSize: number = discussOptions().pageSize,
+  categoryIds: string[] | null = null,
+): SearchResult {
   const query = words.trim();
 
-  if (query === "") {
+  if (query === "" || categoryIds?.length === 0) {
     return { total: 0, rows: [] };
   }
 
@@ -77,6 +83,7 @@ export function searchThreads(words: string, page: number = 1, pageSize: number 
       (count(*) over ())::int as total
     from strongest
     join (${threadSummaries()}) s on s.id = strongest.threadId
+    where ${categoryIds}::uuid[] is null or s.categoryId = any(${categoryIds}::uuid[])
     order by
       strongest.rank desc,
       s.lastActivityAt desc,

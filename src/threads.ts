@@ -144,6 +144,7 @@ export function listThreads(filter: ThreadFilter = {}): ThreadSummary[] {
     from (${threadSummaries()}) s
     where
       (${filter.categoryId ?? null}::uuid is null or s.categoryId = ${filter.categoryId ?? null}::uuid)
+      and (${filter.categoryIds ?? null}::uuid[] is null or s.categoryId = any(${filter.categoryIds ?? null}::uuid[]))
       and (${filter.includeRemoved === true}::boolean or s.removedAt is null)
     order by
       s.pinned desc,
@@ -165,6 +166,7 @@ export function countThreads(filter: ThreadFilter = {}): number {
     from communityDiscuss.threads t
     where
       (${filter.categoryId ?? null}::uuid is null or t.categoryId = ${filter.categoryId ?? null}::uuid)
+      and (${filter.categoryIds ?? null}::uuid[] is null or t.categoryId = any(${filter.categoryIds ?? null}::uuid[]))
       and (${filter.includeRemoved === true}::boolean or t.removedAt is null)
   `.firstOrThrow().total;
 }

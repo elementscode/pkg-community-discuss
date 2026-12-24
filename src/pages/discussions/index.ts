@@ -1,9 +1,8 @@
 import { Request, Response } from "@elements/app";
-import { listCategories } from "../../categories";
 import { allowed, authorize, discussOptions } from "../../configure";
 import { CommunityDiscussAction, Paging, ThreadListItem, ago, countText } from "../../models";
 import { countThreads, listThreads } from "../../threads";
-import { pageOf, paging, threadListItems } from "../../views";
+import { pageOf, paging, readableCategories, threadListItems } from "../../views";
 
 /** A category as the discussions page lists it. */
 export interface CategoryItem {
@@ -86,12 +85,16 @@ export default function load(req: Request, res: Response): DiscussionsData {
   const userId = authorize(CommunityDiscussAction.Read, { operation: "discussions page" });
   const options = discussOptions();
   const canModerate = allowed(CommunityDiscussAction.Moderate, { operation: "moderate" });
-  const filter = { includeRemoved: canModerate };
+
+  // The page lists the categories the hook lets this person read, and the
+  // threads of those categories alone.
+  const readable = readableCategories("discussions page");
+  const filter = { includeRemoved: canModerate, categoryIds: readable.map((category) => category.id) };
   const pages = paging(pageOf(req.query?.page), countThreads(filter), options.pageSize);
 
   const now = new Date();
 
-  const categories = listCategories().map((category) => {
+  const categories = readable.filter((category) => category.archivedAt === null).map((category) => {
     return {
       id: category.id,
       name: category.name,

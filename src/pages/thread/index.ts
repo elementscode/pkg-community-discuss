@@ -60,6 +60,10 @@ export default function load(req: Request, res: Response): ThreadData {
   // the two is either in the posts or announced to the page.
   const changes = threadChanges.listen({ filter: (change) => change.threadId === id });
   const thread = findThread(id);
+
+  // The hook is asked again about the thread's category, by its id.
+  authorize(CommunityDiscussAction.Read, { operation: "thread page", threadId: thread.id, categoryId: thread.categoryId });
+
   const canModerate = allowed(CommunityDiscussAction.Moderate, { operation: "moderate", threadId: thread.id });
 
   return {
