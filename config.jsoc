@@ -1,6 +1,7 @@
 {
   name: "@elements/community-discuss",
   description: "A community forum, or discussion board: categories, threads, replies, reactions, following a thread, search, moderation and reply notifications.",
+  keywords: ["message board", "bulletin board", "q&a", "questions", "posts", "topics", "conversations", "comments"],
   version: "0.1.0",
 
   package: {
