@@ -313,15 +313,8 @@ test("authorize", () => {
       for (const name of Object.keys(calls[action])) {
         const err = throws(calls[action][name]);
 
-        // The new thread page throws an AuthError for a visitor, which the
-        // app answers with its sign-in page.
-        if (name === "new thread load") {
-          assert(err instanceof AuthError, `${name} refuses a visitor, got ${err}`);
-          continue;
-        }
-
-        assert(err instanceof ForbiddenError, `${name} refuses a visitor, got ${err}`);
-        equal([name, err.message], [name, ""]);
+        // An AuthError, which the app answers with its sign-in page.
+        assert(err instanceof AuthError, `${name} refuses a visitor, got ${err}`);
       }
     }
 
@@ -331,8 +324,8 @@ test("authorize", () => {
     // With no currentUserId hook the person is nobody too.
     configure({}, { authorize: () => true });
 
-    assert(throws(() => createThread({ categoryId: made.general.id, title: "New", body: "Text" })) instanceof ForbiddenError);
-    assert(throws(() => categoriesLoad(request(), RESPONSE)) instanceof ForbiddenError);
+    assert(throws(() => createThread({ categoryId: made.general.id, title: "New", body: "Text" })) instanceof AuthError);
+    assert(throws(() => categoriesLoad(request(), RESPONSE)) instanceof AuthError);
     equal(counts(), before);
   });
 
@@ -406,11 +399,7 @@ test("authorize", () => {
 
     for (const action of [CommunityDiscussAction.Post, CommunityDiscussAction.Moderate]) {
       for (const name of Object.keys(calls[action])) {
-        if (name === "new thread load") {
-          continue;
-        }
-
-        assert(throws(calls[action][name]) instanceof ForbiddenError, `${name} refuses a visitor`);
+        assert(throws(calls[action][name]) instanceof AuthError, `${name} refuses a visitor`);
       }
     }
 

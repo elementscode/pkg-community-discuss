@@ -63,7 +63,8 @@ communityDiscuss.configure({}, {
 
 For a visitor who is not signed in the package asks `authorize` about `Read`
 alone, so the hook decides whether the public reads the forum. The package
-refuses that visitor `Post` and `Moderate` before it asks the hook.
+refuses that visitor `Post` and `Moderate` with an `AuthError` before it asks
+the hook.
 
 ### Routes
 

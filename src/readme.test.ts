@@ -1,4 +1,4 @@
-import { ForbiddenError, equal, test } from "@elements/app";
+import { AuthError, ForbiddenError, equal, test } from "@elements/app";
 import * as communityDiscuss from "./index";
 import { CommunityDiscussAction, ReplyNotificationData, replyFragment } from "./models";
 import type { CategoriesLinks } from "./pages/categories";
@@ -129,8 +129,6 @@ test("the readme's onReplied hook gives each follower an email whose links the a
   const started = thread(category(`Readme ${crypto.randomUUID().slice(0, 8)}`).id, "Deploy fails");
   const added = reply(started.id, "Check the logs first.");
 
-  communityDiscuss.configure();
-
   equal(sent.map((each) => each.to), [ADA]);
   equal(added.authorUserId, BEN);
   equal(sent[0].data.threadUrl, `https://example.test/community/threads/${started.id}`);
@@ -149,7 +147,7 @@ test("the readme's authorize lets anyone read, a member post and staff moderate,
     try {
       await call();
     } catch (err) {
-      return err instanceof ForbiddenError;
+      return err instanceof ForbiddenError || err instanceof AuthError;
     }
 
     return false;
@@ -178,7 +176,6 @@ test("the readme's authorize lets anyone read, a member post and staff moderate,
   }
 
   signedIn = ADA;
-  communityDiscuss.configure();
 });
 
 test("the readme's links name a page for every link a page shows", () => {

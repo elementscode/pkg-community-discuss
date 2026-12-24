@@ -162,10 +162,11 @@ export async function authorizeAsync(
 
   const userId = await currentUserAsync();
 
-  // Nobody is signed in: the package refuses every action but reading, and
-  // the hook is not asked.
+  // Nobody is signed in: the package refuses every action but reading with
+  // the error a missing sign in gives, which the app answers with its
+  // sign-in page, and the hook is not asked.
   if (userId === null && !PUBLIC_ACTIONS.includes(action)) {
-    throw new ForbiddenError();
+    throw new AuthError();
   }
 
   if ((await hooks.authorize(action, { ...about, userId })) !== true) {
