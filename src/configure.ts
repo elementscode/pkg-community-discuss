@@ -1,4 +1,4 @@
-import { AuthError, ForbiddenError } from "@elements/app";
+import { AuthError, ForbiddenError, NotFoundError } from "@elements/app";
 import {
   CommunityDiscussAction,
   DiscussRequest,
@@ -221,6 +221,28 @@ export function authorizePoster(action: CommunityDiscussAction, about: Omit<Disc
   }
 
   return userId;
+}
+
+/**
+ * Asks the hook for Read about a stored row, after the action was
+ * authorized with no row. A refusal here is a NotFoundError with the
+ * message a missing row gives, so a person the hook keeps a category from
+ * gets one answer for a row of it and for an id no row has. An error the
+ * hook throws that is not a ForbiddenError is thrown on unchanged. Returns
+ * the current user's id.
+ *
+ * @server
+ */
+export function authorizeRead(about: Omit<DiscussRequest, "userId">, missing: string): string | null {
+  try {
+    return authorize(CommunityDiscussAction.Read, about);
+  } catch (err) {
+    if (err instanceof ForbiddenError) {
+      throw new NotFoundError(missing);
+    }
+
+    throw err;
+  }
 }
 
 /**

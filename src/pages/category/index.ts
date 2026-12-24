@@ -1,6 +1,6 @@
 import { Request, Response } from "@elements/app";
 import { findCategoryBySlug } from "../../categories";
-import { allowed, authorize, discussOptions } from "../../configure";
+import { allowed, authorize, authorizeRead, discussOptions } from "../../configure";
 import { CommunityDiscussAction, Paging, ThreadListItem } from "../../models";
 import { countThreads, listThreads } from "../../threads";
 import { pageOf, paging, readableCategories, threadListItems } from "../../views";
@@ -70,8 +70,9 @@ export default function load(req: Request, res: Response): CategoryData {
   const options = discussOptions();
   const category = findCategoryBySlug(String(req.params?.slug ?? ""));
 
-  // The hook is asked again about this category, by its id.
-  authorize(CommunityDiscussAction.Read, { operation: "category page", categoryId: category.id });
+  // The hook is asked again about this category, by its id. A category it
+  // refuses is not found, as a slug no category has.
+  authorizeRead({ operation: "category page", categoryId: category.id }, "No category has that address.");
 
   const canModerate = allowed(CommunityDiscussAction.Moderate, { operation: "moderate", categoryId: category.id });
   const filter = { categoryId: category.id, includeRemoved: canModerate };

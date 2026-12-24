@@ -1,5 +1,5 @@
 import { Listener, Request, Response } from "@elements/app";
-import { allowed, authorize } from "../../configure";
+import { allowed, authorize, authorizeRead } from "../../configure";
 import { ThreadChange, threadChanges } from "../../live";
 import { CommunityDiscussAction, Person } from "../../models";
 import { ThreadState, threadState } from "../../rpc";
@@ -61,8 +61,9 @@ export default function load(req: Request, res: Response): ThreadData {
   const changes = threadChanges.listen({ filter: (change) => change.threadId === id });
   const thread = findThread(id);
 
-  // The hook is asked again about the thread's category, by its id.
-  authorize(CommunityDiscussAction.Read, { operation: "thread page", threadId: thread.id, categoryId: thread.categoryId });
+  // The hook is asked again about the thread's category, by its id. A
+  // thread of a category it refuses is not found, as an id no thread has.
+  authorizeRead({ operation: "thread page", threadId: thread.id, categoryId: thread.categoryId }, "No thread has that id.");
 
   const canModerate = allowed(CommunityDiscussAction.Moderate, { operation: "moderate", threadId: thread.id });
 

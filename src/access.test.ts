@@ -1,4 +1,4 @@
-import { ForbiddenError, NotFoundError, test, assert, equal, throws } from "@elements/app";
+import { NotFoundError, test, assert, equal, throws } from "@elements/app";
 import { CommunityDiscussAction, DiscussRequest, ReactionKind } from "./models";
 import categoryLoad from "./pages/category";
 import discussionsLoad from "./pages/discussions";
@@ -98,7 +98,8 @@ test("what the authorize hook allows by category", () => {
 
     staffOnly(made.staff.id, BEN, asked);
 
-    assert(throws(() => categoryLoad(request({ slug: made.staff.slug }), RESPONSE)) instanceof ForbiddenError);
+    // A category the hook refuses is not found, as a slug no category has.
+    assert(throws(() => categoryLoad(request({ slug: made.staff.slug }), RESPONSE)) instanceof NotFoundError);
     assert(asked.some((about) => about.operation === "category page" && about.categoryId === made.staff.id));
 
     const data = categoryLoad(request({ slug: made.open.slug }), RESPONSE);
@@ -128,8 +129,10 @@ test("what the authorize hook allows by category", () => {
       removePost: () => removePost(made.hidden.id, made.answer.id, null),
     };
 
+    // A thread of a category the hook refuses is not found, as an id no
+    // thread has.
     for (const [name, call] of Object.entries(calls)) {
-      assert(throws(call) instanceof ForbiddenError, `${name} is refused`);
+      assert(throws(call) instanceof NotFoundError, `${name} is refused`);
     }
 
     equal(counts(), before);

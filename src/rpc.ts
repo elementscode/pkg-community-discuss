@@ -7,7 +7,7 @@ import {
   reorderCategories,
   setCategoryArchived,
 } from "./categories";
-import { allowed, authorize, authorizePoster } from "./configure";
+import { allowed, authorize, authorizePoster, authorizeRead } from "./configure";
 import { announceChange } from "./live";
 import { Category, CategoryRow, CommunityDiscussAction, NewCategory, Post, ReactionKind, REACTION_KINDS, Reply, Thread } from "./models";
 import { toggleReaction } from "./reactions";
@@ -29,6 +29,14 @@ import {
   updateThread,
 } from "./threads";
 import { threadPosts } from "./views";
+
+/* What a missing thread, reply and category answer. A row the person may
+   not read answers with the same text, so the two cannot be told apart. */
+const NO_THREAD = "No thread has that id.";
+
+const NO_REPLY = "No reply has that id.";
+
+const NO_CATEGORY = "No category has that id.";
 
 /** A thread and its posts as the thread page shows them to one person. */
 export interface ThreadState {
@@ -110,7 +118,9 @@ export function refreshThread(threadId: string): ThreadState {
 function readThread(threadId: string, operation: string): Thread {
   const thread = findThread(threadId);
 
-  authorize(CommunityDiscussAction.Read, { operation, threadId: thread.id, categoryId: thread.categoryId });
+  // A thread of a category the hook refuses is not found, as an id no
+  // thread has.
+  authorizeRead({ operation, threadId: thread.id, categoryId: thread.categoryId }, NO_THREAD);
 
   return thread;
 }
@@ -121,24 +131,40 @@ function openThread(threadId: string, operation: string): Thread {
   const thread = readThread(threadId, operation);
 
   if (thread.removedAt !== null) {
-    throw new NotFoundError("No thread has that id.");
+    throw new NotFoundError(NO_THREAD);
   }
 
   return thread;
 }
 
 /* A reply that takes an edit, a reaction or an answer: one that is not
-   removed, of a thread that is open. A removed reply is not found. */
+   removed, of a thread that is open. A removed reply is not found, and
+   neither is a reply of a thread that is removed or that the person may
+   not read: each is the error an id no reply has gives. */
 function openReply(replyId: string, operation: string): Reply {
   const reply = findReply(replyId);
+  const thread = findThread(reply.threadId);
 
-  openThread(reply.threadId, operation);
+  authorizeRead({ operation, threadId: thread.id, categoryId: thread.categoryId }, NO_REPLY);
 
-  if (reply.removedAt !== null) {
-    throw new NotFoundError("No reply has that id.");
+  if (thread.removedAt !== null || reply.removedAt !== null) {
+    throw new NotFoundError(NO_REPLY);
   }
 
   return reply;
+}
+
+/* Whether a refusal to start a thread in a category is to be answered as a
+   category that is missing: the person may start threads, and the category
+   has no row or is one the hook does not let them read. */
+function isHiddenOrMissing(categoryId: string, about: { operation: string; title: string; body: string }): boolean {
+  if (!allowed(CommunityDiscussAction.Post, about)) {
+    return false;
+  }
+
+  const exists = categoryRows().some((row) => row.id === categoryId);
+
+  return !exists || !allowed(CommunityDiscussAction.Read, { operation: about.operation, categoryId });
 }
 
 /**
@@ -148,12 +174,24 @@ function openReply(replyId: string, operation: string): Reply {
  * @rpc
  */
 export function createThread(input: { categoryId: string; title: string; body: string }): string {
-  const userId = authorizePoster(CommunityDiscussAction.Post, {
-    operation: "createThread",
-    categoryId: input.categoryId,
-    title: input.title,
-    body: input.body,
-  });
+  const about = { operation: "createThread", title: input.title, body: input.body };
+  let userId: string;
+
+  try {
+    userId = authorizePoster(CommunityDiscussAction.Post, { ...about, categoryId: input.categoryId });
+  } catch (err) {
+    // A category the hook keeps from the person is not found, as an id no
+    // category has.
+    if (err instanceof ForbiddenError && isHiddenOrMissing(input.categoryId, about)) {
+      throw new NotFoundError(NO_CATEGORY);
+    }
+
+    throw err;
+  }
+
+  // A missing category is not found before the title and body are checked,
+  // as a category the hook refuses is.
+  findCategory(input.categoryId);
 
   const thread = recordThread({
     categoryId: input.categoryId,

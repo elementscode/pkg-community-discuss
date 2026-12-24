@@ -1,7 +1,7 @@
 import { AuthError, Request, Response } from "@elements/app";
-import { listCategories } from "../../categories";
 import { authorize, currentUser } from "../../configure";
 import { CommunityDiscussAction } from "../../models";
+import { readableCategories } from "../../views";
 
 /** A category the new thread form offers. */
 export interface CategoryChoice {
@@ -42,7 +42,9 @@ export default function load(req: Request, res: Response): NewThreadData {
 
   authorize(CommunityDiscussAction.Post, { operation: "new thread page" });
 
-  const categories = listCategories();
+  // The form offers the categories the hook lets this person read, so a
+  // category it keeps from them is not named, as a slug no category has.
+  const categories = readableCategories("new thread page").filter((category) => category.archivedAt === null);
   const asked = String(req.query?.category ?? "");
   const chosen = categories.find((category) => category.slug === asked) ?? categories[0];
 
