@@ -201,11 +201,23 @@ export function setCategoryArchived(id: string, archived: boolean): Category {
  * @server
  */
 export function reorderCategories(ids: string[]): void {
+  // The update's row locks are taken in id order, by the inner select,
+  // whatever order the ids were given in. Taken in the order given, two
+  // calls with the same categories in different orders would each wait for
+  // the other, and Postgres would stop one with "deadlock detected".
   db.query`
     update communityDiscuss.categories c
     set position = wanted.place
-    from unnest(${ids}::text[]) with ordinality as wanted (id, place)
-    where c.id::text = wanted.id
+    from (
+      select
+        held.id,
+        given.place
+      from unnest(${ids}::text[]) with ordinality as given (id, place)
+      join communityDiscuss.categories held on held.id::text = given.id
+      order by held.id
+      for no key update of held
+    ) wanted
+    where c.id = wanted.id
   `;
 }
 
