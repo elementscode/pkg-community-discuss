@@ -30,24 +30,6 @@ begin
 end;
 $$;
 
--- The reactions a person can leave on a thread or a reply.
-do $$
-begin
-  create type communityDiscuss.reactionKind as enum (
-    'thumbsUp',
-    'thumbsDown',
-    'laugh',
-    'hooray',
-    'confused',
-    'heart',
-    'rocket',
-    'eyes'
-  );
-exception
-  when duplicate_object then null;
-end;
-$$;
-
 create table if not exists communityDiscuss.categories (
   id uuid primary key default uuidGenerateV7(),
   createdAt timestamptz not null default now(),
@@ -249,7 +231,12 @@ create table if not exists communityDiscuss.reactions (
 
   -- The person who reacted, a row of the app's users.
   userId uuid not null,
-  kind communityDiscuss.reactionKind not null
+
+  -- The reactions a person can leave on a thread or a reply. The list is
+  -- the values of ReactionKind in src/models.ts.
+  kind text not null constraint reactionsKindCheck check (
+    kind in ('thumbsUp', 'thumbsDown', 'laugh', 'hooray', 'confused', 'heart', 'rocket', 'eyes')
+  )
 );
 
 do $$

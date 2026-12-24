@@ -27,7 +27,7 @@ export function toggleReaction(threadId: string, replyId: string | null, userId:
         threadId = ${thread.id}
         and replyId is not distinct from ${reply?.id ?? null}::uuid
         and userId = ${userId}
-        and kind = ${kind}::communityDiscuss.reactionKind
+        and kind = ${kind}
       returning id
     `;
 
@@ -45,7 +45,7 @@ export function toggleReaction(threadId: string, replyId: string | null, userId:
         ${thread.id},
         ${reply?.id ?? null}::uuid,
         ${userId},
-        ${kind}::communityDiscuss.reactionKind
+        ${kind}
       )
     `;
 

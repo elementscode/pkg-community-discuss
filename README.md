@@ -328,8 +328,8 @@ category keeps its threads and its page and takes no new thread. A reply
 answers only a top-level reply of the same thread, and a person leaves each
 reaction once on a post.
 
-## Enums
+## Values
 
-| TypeScript enum | Postgres type | Values |
+| Column | TypeScript enum | Values |
 |---|---|---|
-| `ReactionKind` | `communityDiscuss.reactionKind` | `thumbsUp`, `thumbsDown`, `laugh`, `hooray`, `confused`, `heart`, `rocket`, `eyes` |
+| `reactions.kind` | `ReactionKind` | `thumbsUp`, `thumbsDown`, `laugh`, `hooray`, `confused`, `heart`, `rocket`, `eyes` |

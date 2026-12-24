@@ -31,8 +31,9 @@ export interface DiscussRequest {
 }
 
 /**
- * A reaction to a thread or a reply. The values are the labels of the
- * Postgres type communityDiscuss.reactionKind.
+ * A reaction to a thread or a reply. The values are the ones the check
+ * constraint reactionsKindCheck allows in communityDiscuss.reactions.kind,
+ * and a test compares the two lists.
  */
 export enum ReactionKind {
   ThumbsUp = "thumbsUp",
