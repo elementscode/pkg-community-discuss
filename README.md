@@ -2,10 +2,12 @@
 
 A community forum, or discussion board, for an app: categories, threads,
 replies one level deep, reactions, following a thread, moderation and
-search. It adds six pages and the body of one email. It has no users table:
-the app's hooks say who the current person is and how a person is shown. A
-thread's body and a reply are Markdown, and HTML in the text is shown as
-text.
+search. It adds six pages and the body of one email. The app's hooks say who
+the current person is and how a person is shown, so the forum uses the app's
+own users. A thread's body and a reply are Markdown, and HTML in the text is
+shown as text.
+
+Its page: https://elements.dev/packages/@elements/community-discuss
 
 ## Integration
 
