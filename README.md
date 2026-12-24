@@ -159,44 +159,42 @@ main();
 ## Exports
 
 `@elements/community-discuss` exports `configure`, the types and enums of
-`./models`, and these functions, which check no access and take the acting
-person as an argument.
+`./models`, and these functions, which take the acting person as an argument.
 
-| Function | Result |
-|---|---|
-| `recordCategory({ name, slug?, description?, position?, id? })` | Adds a category, or with an `id` changes it. Left out, the slug is made from the name. |
-| `deleteCategory(id)` | Deletes a category that has no threads. |
-| `listCategories(includeArchived?)` | The categories in use, each with its thread count and latest activity. |
-| `categoryRows()` | Every category as the categories page lists it. |
-| `setCategoryArchived(id, archived)`, `reorderCategories(ids)` | Archives a category or puts it back in use. Orders the categories. |
-| `findCategory(id)`, `findCategoryBySlug(slug)` | One category, or a `NotFoundError`. |
-| `recordThread({ categoryId, authorUserId, title, body })` | Starts a thread. The author follows it. |
-| `recordReply({ threadId, parentReplyId?, authorUserId, body })` | Adds a reply, sets the thread's `lastActivityAt` and calls `onReplied`. The author follows the thread. It adds the reply to a locked thread too: `postReply` refuses one. |
-| `updateThread(id, { title, body }, byUserId)`, `updateReply(id, body, byUserId)` | Changes the text and sets `editedAt`. |
-| `moveThread(id, categoryId)`, `setPinned(id, pinned)`, `setLocked(id, locked)` | Moves, pins or locks a thread. |
-| `removeThread(id, byUserId, reason?)`, `restoreThread(id)`, `removeReply(id, byUserId, reason?)`, `restoreReply(id)` | Removes a post and puts it back. |
-| `listThreads(filter?)`, `countThreads(filter?)` | Pinned threads first, then latest activity. The filter is `{ categoryId?, includeRemoved?, page?, pageSize? }`, and `page` starts at 1. |
-| `findThread(id)`, `findReply(id)`, `listReplies(threadId)` | Rows by id. |
-| `follow(threadId, userId)`, `unfollow(threadId, userId)`, `isFollowing(threadId, userId)`, `followers(threadId)` | Who follows a thread. |
-| `toggleReaction(threadId, replyId, userId, kind)`, `reactionCounts(threadId, viewerUserId)` | Reactions. |
-| `searchThreads(words, page?, pageSize?)` | Postgres full-text search over titles, bodies and replies, in the `english` configuration. |
-| `replyNotificationData(reply, thread, { replyUrl, threadUrl })` | The data of the reply notification email. |
-| `sample({ authors, threads?, months?, today? })` | Sample data, counted as `{ categories, threads, replies, reactions }`. The first of `authors` writes for the team. Left out, `threads` is 40 (at most 46), `months` is 6 and `today` is the server's day, as `"2026-12-24"`. It adds categories to a forum with none, calls `onThreadCreated` and `onReplied` for each post, adds nothing on a second call, and throws a `ForbiddenError` on a deploy machine. |
-| `replyFragment(replyId)` | `#reply-` and the reply's id. |
-| `pageQuery(page, words?)` | `?page=2` or `?q=logs&page=2`. |
+| Function | Result | Access |
+|---|---|---|
+| `recordCategory({ name, slug?, description?, position?, id? })` | Adds a category, or with an `id` changes it. Left out, the slug is made from the name. | the caller authorizes |
+| `deleteCategory(id)` | Deletes a category that has no threads. | the caller authorizes |
+| `listCategories(includeArchived?)` | The categories in use, each with its thread count and latest activity. | the caller authorizes |
+| `categoryRows()` | Every category as the categories page lists it. | the caller authorizes |
+| `setCategoryArchived(id, archived)`, `reorderCategories(ids)` | Archives a category or puts it back in use. Orders the categories. | the caller authorizes |
+| `findCategory(id)`, `findCategoryBySlug(slug)` | One category, or a `NotFoundError`. | the caller authorizes |
+| `recordThread({ categoryId, authorUserId, title, body })` | Starts a thread. The author follows it. | the caller authorizes |
+| `recordReply({ threadId, parentReplyId?, authorUserId, body })` | Adds a reply, sets the thread's `lastActivityAt` and calls `onReplied`. The author follows the thread. It adds the reply to a locked thread too: `postReply` refuses one. | the caller authorizes |
+| `updateThread(id, { title, body }, byUserId)`, `updateReply(id, body, byUserId)` | Changes the text and sets `editedAt`. | the caller authorizes |
+| `moveThread(id, categoryId)`, `setPinned(id, pinned)`, `setLocked(id, locked)` | Moves, pins or locks a thread. | the caller authorizes |
+| `removeThread(id, byUserId, reason?)`, `restoreThread(id)`, `removeReply(id, byUserId, reason?)`, `restoreReply(id)` | Removes a post and puts it back. | the caller authorizes |
+| `listThreads(filter?)`, `countThreads(filter?)` | Pinned threads first, then latest activity. The filter is `{ categoryId?, includeRemoved?, page?, pageSize? }`, and `page` starts at 1. | the caller authorizes |
+| `findThread(id)`, `findReply(id)`, `listReplies(threadId)` | Rows by id. | the caller authorizes |
+| `follow(threadId, userId)`, `unfollow(threadId, userId)`, `isFollowing(threadId, userId)`, `followers(threadId)` | Who follows a thread. | the caller authorizes |
+| `toggleReaction(threadId, replyId, userId, kind)`, `reactionCounts(threadId, viewerUserId)` | Reactions. | the caller authorizes |
+| `searchThreads(words, page?, pageSize?)` | Postgres full-text search over titles, bodies and replies, in the `english` configuration. | the caller authorizes |
+| `replyNotificationData(reply, thread, { replyUrl, threadUrl })` | The data of the reply notification email. | the caller authorizes |
+| `sample({ authors, threads?, months?, today? })` | Sample data, counted as `{ categories, threads, replies, reactions }`. The first of `authors` writes for the team. Left out, `threads` is 40 (at most 46), `months` is 6 and `today` is the server's day, as `"2026-12-24"`. It adds categories to a forum with none, calls `onThreadCreated` and `onReplied` for each post, adds nothing on a second call, and throws a `ForbiddenError` on a deploy machine. | the caller authorizes |
+| `replyFragment(replyId)` | `#reply-` and the reply's id. | reads no data |
+| `pageQuery(page, words?)` | `?page=2` or `?q=logs&page=2`. | reads no data |
 
-The pages call these `@rpc` functions. Each asks `authorize` first and acts
-as the current person.
+The pages call these `@rpc` functions, which act as the current person.
 
-| Function | Action |
-|---|---|
-| `createThread({ categoryId, title, body })` returns the thread's id | `Post` |
-| `postReply({ threadId, parentReplyId, body })` | `Post`. A locked thread takes replies only with `Moderate`. |
-| `editThread(threadId, { title, body })`, `editReply(replyId, body)`, `removePost(threadId, replyId, reason)` | `Post` for the person's own post, or `Moderate` |
-| `react(threadId, replyId, kind)`, `followThread(threadId, following)` | `Post` |
-| `restorePost(threadId, replyId)`, `pinThread(threadId, pinned)`, `lockThread(threadId, locked)` | `Moderate` |
-| `saveCategory(input)` with the input of `recordCategory`, `removeCategory(categoryId)`, `refreshCategories()`, `archiveCategory(categoryId, archived)`, `moveCategory(categoryId, by)` | `Moderate` |
-| `refreshThread(threadId)` | `Read` |
+| Function | Action | Access |
+|---|---|---|
+| `createThread({ categoryId, title, body })` returns the thread's id | `Post` | checks access itself |
+| `postReply({ threadId, parentReplyId, body })` | `Post`. A locked thread takes replies only with `Moderate`. | checks access itself |
+| `editThread(threadId, { title, body })`, `editReply(replyId, body)`, `removePost(threadId, replyId, reason)` | `Post` for the person's own post, or `Moderate` | checks access itself |
+| `react(threadId, replyId, kind)`, `followThread(threadId, following)` | `Post` | checks access itself |
+| `restorePost(threadId, replyId)`, `pinThread(threadId, pinned)`, `lockThread(threadId, locked)` | `Moderate` | checks access itself |
+| `saveCategory(input)` with the input of `recordCategory`, `removeCategory(categoryId)`, `refreshCategories()`, `archiveCategory(categoryId, archived)`, `moveCategory(categoryId, by)` | `Moderate` | checks access itself |
+| `refreshThread(threadId)` | `Read` | checks access itself |
 
 ## Hooks
 
