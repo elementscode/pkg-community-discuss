@@ -86,6 +86,7 @@ export default function route(req: Request, res: Response) {
 ```
 
 ```ehtml app/pages/discussions/template.ehtml
+import "#app/shared/styles/page.css";
 import type { DiscussionsData } from "@elements/community-discuss/pages/discussions";
 import { Discussions } from "@elements/community-discuss/pages/discussions/template";
 
