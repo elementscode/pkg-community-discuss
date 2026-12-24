@@ -1,6 +1,6 @@
 {
   name: "@elements/community-discuss",
-  description: "A community forum, or discussion board: categories, threads, replies, reactions, following a thread, search, moderation and reply notifications.",
+  description: "A discussion forum for an app. People post threads and replies in categories, react to posts and follow threads, with search and moderation.",
   keywords: ["message board", "bulletin board", "q&a", "questions", "posts", "topics", "conversations", "comments"],
   version: "0.1.0",
 
