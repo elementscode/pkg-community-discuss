@@ -419,7 +419,7 @@ export interface ReplyNotificationData {
   subject: string;
   threadTitle: string;
 
-  /** The name of the person who wrote the reply. */
+  /** The name of the person who wrote the reply, at most 100 characters. */
   authorName: string;
 
   /** The start of the reply as its author wrote it, at most 600 characters. */

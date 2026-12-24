@@ -4,6 +4,10 @@ import { Reply, ReplyNotificationData, ReplyNotificationUrls, Thread } from "./m
 /* The most characters of a reply an email quotes. */
 const EXCERPT_LENGTH = 600;
 
+/* The most characters of the author's name an email shows. The name is
+   another person's text in a follower's inbox, so it is cut as the reply is. */
+const NAME_LENGTH = 100;
+
 /* The start of a reply's text, cut at EXCERPT_LENGTH characters. */
 function excerptOf(body: string): string {
   if (body.length <= EXCERPT_LENGTH) {
@@ -33,7 +37,7 @@ export function replyNotificationData(
   return {
     subject: `New reply in ${thread.title}`,
     threadTitle: thread.title,
-    authorName: author?.name?.trim() || "Member",
+    authorName: author?.name?.trim().slice(0, NAME_LENGTH) || "Member",
     excerpt: excerptOf(reply.body),
     replyUrl: urls.replyUrl,
     threadUrl: urls.threadUrl,

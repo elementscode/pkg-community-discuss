@@ -41,6 +41,16 @@ test("notifications", () => {
     equal(data.authorName, "Member");
   });
 
+  test("the author's name in the email is cut to 100 characters", () => {
+    setUp(ADA, { user: async () => ({ name: `  ${"n".repeat(500)}  ` }) });
+
+    const started = thread(category().id);
+    const answer = reply(started.id);
+    const data = replyNotificationData(answer, started, urlsOf(started, answer));
+
+    equal(data.authorName, "n".repeat(100));
+  });
+
   test("the onReplied hook has what an app needs to send each follower the email", () => {
     const sent: { to: string; data: ReplyNotificationData }[] = [];
 
