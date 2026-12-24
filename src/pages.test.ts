@@ -496,7 +496,7 @@ test("pages", () => {
     const made = board();
     const data = newThreadLoad(request({}, { category: "help" }), RESPONSE);
 
-    equal(data.title, "New thread");
+    equal(data.title, "New Thread");
     equal(data.categories, [{ id: made.general.id, name: "General" }, { id: made.help.id, name: "Help" }]);
     equal(data.categoryId, made.help.id);
     equal(newThreadLoad(request(), RESPONSE).categoryId, made.general.id);
@@ -504,7 +504,7 @@ test("pages", () => {
 
     const page = new NewThread({ data, links: LINKS }).toHtml().replace(MARKERS, "");
 
-    assert(page.includes("New thread</h1>"), "the page has its heading");
+    assert(page.includes("New Thread</h1>"), "the page has its heading");
     assert(page.includes("Post thread"), "the page has its button");
     assert(page.includes("General") && page.includes("Help"), "the page offers the categories");
     equal(addresses(page), ["/x/all", "/x/all"], "the link back and Cancel lead to the discussions page");

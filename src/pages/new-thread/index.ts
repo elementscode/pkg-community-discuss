@@ -47,7 +47,7 @@ export default function load(req: Request, res: Response): NewThreadData {
   const chosen = categories.find((category) => category.slug === asked) ?? categories[0];
 
   return {
-    title: "New thread",
+    title: "New Thread",
     categories: categories.map((category) => ({ id: category.id, name: category.name })),
     categoryId: chosen?.id ?? "",
   };
