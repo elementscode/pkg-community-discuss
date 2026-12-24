@@ -3,6 +3,9 @@
   description: "A discussion forum for an app. People post threads and replies in categories, react to posts and follow threads, with search and moderation.",
   keywords: ["message board", "bulletin board", "q&a", "questions", "posts", "topics", "conversations", "comments"],
   version: "0.1.0",
+  engines: {
+    elements: ">=0.39.0-0",
+  },
 
   package: {
     peerDependencies: {
