@@ -1,4 +1,5 @@
 import { Listener, Request, Response } from "@elements/app";
+import { sentId } from "../../checks";
 import { allowed, authorize, authorizeRead } from "../../configure";
 import { ThreadChange, threadChanges } from "../../live";
 import { CommunityDiscussAction, Person } from "../../models";
@@ -53,7 +54,9 @@ export interface ThreadLinks {
  * @server
  */
 export default function load(req: Request, res: Response): ThreadData {
-  const id = String(req.params?.id ?? "");
+  // The route's text is checked once, before the hook is asked. Text that
+  // is not an id is answered as an id no thread has.
+  const id = sentId(req.params?.id, "No thread has that id.");
   const userId = authorize(CommunityDiscussAction.Read, { operation: "thread page", threadId: id });
 
   // Listening starts before the posts are read, so a reply added between

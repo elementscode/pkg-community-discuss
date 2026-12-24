@@ -7,6 +7,7 @@ import {
   reorderCategories,
   setCategoryArchived,
 } from "./categories";
+import { sentId, sentIdOrNull } from "./checks";
 import { allowed, authorize, authorizePoster, authorizeRead } from "./configure";
 import { announceChange } from "./live";
 import { Category, CategoryRow, CommunityDiscussAction, NewCategory, Post, ReactionKind, REACTION_KINDS, Reply, Thread } from "./models";
@@ -105,6 +106,8 @@ function changed(threadId: string, viewerUserId: string | null): ThreadState {
  * @rpc
  */
 export function refreshThread(threadId: string): ThreadState {
+  threadId = sentId(threadId, NO_THREAD);
+
   const userId = authorize(CommunityDiscussAction.Read, { operation: "refreshThread", threadId });
   const thread = readThread(threadId, "refreshThread");
 
@@ -174,15 +177,16 @@ function isHiddenOrMissing(categoryId: string, about: { operation: string; title
  * @rpc
  */
 export function createThread(input: { categoryId: string; title: string; body: string }): string {
+  const categoryId = sentId(input?.categoryId, NO_CATEGORY);
   const about = { operation: "createThread", title: input.title, body: input.body };
   let userId: string;
 
   try {
-    userId = authorizePoster(CommunityDiscussAction.Post, { ...about, categoryId: input.categoryId });
+    userId = authorizePoster(CommunityDiscussAction.Post, { ...about, categoryId });
   } catch (err) {
     // A category the hook keeps from the person is not found, as an id no
     // category has.
-    if (err instanceof ForbiddenError && isHiddenOrMissing(input.categoryId, about)) {
+    if (err instanceof ForbiddenError && isHiddenOrMissing(categoryId, about)) {
       throw new NotFoundError(NO_CATEGORY);
     }
 
@@ -191,10 +195,10 @@ export function createThread(input: { categoryId: string; title: string; body: s
 
   // A missing category is not found before the title and body are checked,
   // as a category the hook refuses is.
-  findCategory(input.categoryId);
+  findCategory(categoryId);
 
   const thread = recordThread({
-    categoryId: input.categoryId,
+    categoryId,
     authorUserId: userId,
     title: input.title,
     body: input.body,
@@ -210,18 +214,21 @@ export function createThread(input: { categoryId: string; title: string; body: s
  * @rpc
  */
 export function postReply(input: { threadId: string; parentReplyId: string | null; body: string }): ThreadState {
+  const threadId = sentId(input?.threadId, NO_THREAD);
+  const parentReplyId = sentIdOrNull(input.parentReplyId, NO_REPLY);
+
   const userId = authorizePoster(CommunityDiscussAction.Post, {
     operation: "postReply",
-    threadId: input.threadId,
-    replyId: input.parentReplyId ?? undefined,
+    threadId,
+    replyId: parentReplyId ?? undefined,
     body: input.body,
   });
 
-  const thread = openThread(input.threadId, "postReply");
+  const thread = openThread(threadId, "postReply");
 
   // An answer to a reply is to a reply of this thread that is not removed.
-  if (input.parentReplyId !== null && input.parentReplyId !== undefined) {
-    if (openReply(input.parentReplyId, "postReply").threadId !== thread.id) {
+  if (parentReplyId !== null) {
+    if (openReply(parentReplyId, "postReply").threadId !== thread.id) {
       throw new NotFoundError("No reply has that id.");
     }
   }
@@ -232,7 +239,7 @@ export function postReply(input: { threadId: string; parentReplyId: string | nul
 
   recordReply({
     threadId: thread.id,
-    parentReplyId: input.parentReplyId,
+    parentReplyId,
     authorUserId: userId,
     body: input.body,
   });
@@ -253,6 +260,8 @@ function checkOwnOrModerator(authorUserId: string, userId: string, threadId: str
  * @rpc
  */
 export function editThread(threadId: string, change: { title: string; body: string }): ThreadState {
+  threadId = sentId(threadId, NO_THREAD);
+
   const userId = authorizePoster(CommunityDiscussAction.Post, {
     operation: "editThread",
     threadId,
@@ -274,6 +283,8 @@ export function editThread(threadId: string, change: { title: string; body: stri
  * @rpc
  */
 export function editReply(replyId: string, body: string): ThreadState {
+  replyId = sentId(replyId, NO_REPLY);
+
   const userId = authorizePoster(CommunityDiscussAction.Post, { operation: "editReply", replyId, body });
   const reply = openReply(replyId, "editReply");
 
@@ -290,6 +301,9 @@ export function editReply(replyId: string, body: string): ThreadState {
  * @rpc
  */
 export function removePost(threadId: string, replyId: string | null, reason: string | null): ThreadState {
+  threadId = sentId(threadId, NO_THREAD);
+  replyId = sentIdOrNull(replyId, NO_REPLY);
+
   const userId = authorizePoster(CommunityDiscussAction.Post, { operation: "removePost", threadId, replyId: replyId ?? undefined });
   const thread = readThread(threadId, "removePost");
 
@@ -316,6 +330,9 @@ export function removePost(threadId: string, replyId: string | null, reason: str
  * @rpc
  */
 export function restorePost(threadId: string, replyId: string | null): ThreadState {
+  threadId = sentId(threadId, NO_THREAD);
+  replyId = sentIdOrNull(replyId, NO_REPLY);
+
   const userId = authorizePoster(CommunityDiscussAction.Moderate, { operation: "restorePost", threadId, replyId: replyId ?? undefined });
   const thread = readThread(threadId, "restorePost");
 
@@ -340,6 +357,8 @@ export function restorePost(threadId: string, replyId: string | null): ThreadSta
  * @rpc
  */
 export function pinThread(threadId: string, pinned: boolean): ThreadState {
+  threadId = sentId(threadId, NO_THREAD);
+
   const userId = authorizePoster(CommunityDiscussAction.Moderate, { operation: "pinThread", threadId });
 
   readThread(threadId, "pinThread");
@@ -354,6 +373,8 @@ export function pinThread(threadId: string, pinned: boolean): ThreadState {
  * @rpc
  */
 export function lockThread(threadId: string, locked: boolean): ThreadState {
+  threadId = sentId(threadId, NO_THREAD);
+
   const userId = authorizePoster(CommunityDiscussAction.Moderate, { operation: "lockThread", threadId });
 
   readThread(threadId, "lockThread");
@@ -369,6 +390,9 @@ export function lockThread(threadId: string, locked: boolean): ThreadState {
  * @rpc
  */
 export function react(threadId: string, replyId: string | null, kind: ReactionKind): ThreadState {
+  threadId = sentId(threadId, NO_THREAD);
+  replyId = sentIdOrNull(replyId, NO_REPLY);
+
   const userId = authorizePoster(CommunityDiscussAction.Post, { operation: "react", threadId, replyId: replyId ?? undefined });
 
   if (!REACTION_KINDS.includes(kind)) {
@@ -376,7 +400,7 @@ export function react(threadId: string, replyId: string | null, kind: ReactionKi
   }
 
   // A reaction is to a thread, or to a reply of it, that is not removed.
-  if (replyId === null || replyId === undefined) {
+  if (replyId === null) {
     openThread(threadId, "react");
   } else if (openReply(replyId, "react").threadId !== threadId) {
     throw new NotFoundError("No reply has that id.");
@@ -394,6 +418,8 @@ export function react(threadId: string, replyId: string | null, kind: ReactionKi
  * @rpc
  */
 export function followThread(threadId: string, following: boolean): boolean {
+  threadId = sentId(threadId, NO_THREAD);
+
   const userId = authorizePoster(CommunityDiscussAction.Post, { operation: "followThread", threadId });
 
   // A person follows a thread that is not removed, and stops following any
@@ -413,6 +439,10 @@ export function followThread(threadId: string, following: boolean): boolean {
  * @rpc
  */
 export function saveCategory(input: NewCategory): Category {
+  if (input?.id !== undefined) {
+    sentId(input.id, NO_CATEGORY);
+  }
+
   authorizePoster(CommunityDiscussAction.Moderate, { operation: "saveCategory", categoryId: input.id });
 
   return recordCategory(input);
@@ -424,6 +454,8 @@ export function saveCategory(input: NewCategory): Category {
  * @rpc
  */
 export function removeCategory(categoryId: string): void {
+  categoryId = sentId(categoryId, NO_CATEGORY);
+
   authorizePoster(CommunityDiscussAction.Moderate, { operation: "removeCategory", categoryId });
   deleteCategory(categoryId);
 }
@@ -447,6 +479,8 @@ export function refreshCategories(): CategoryRow[] {
  * @rpc
  */
 export function archiveCategory(categoryId: string, archived: boolean): CategoryRow[] {
+  categoryId = sentId(categoryId, NO_CATEGORY);
+
   authorizePoster(CommunityDiscussAction.Moderate, { operation: "archiveCategory", categoryId });
   setCategoryArchived(categoryId, archived);
 
@@ -461,6 +495,8 @@ export function archiveCategory(categoryId: string, archived: boolean): Category
  * @rpc
  */
 export function moveCategory(categoryId: string, by: -1 | 1): CategoryRow[] {
+  categoryId = sentId(categoryId, NO_CATEGORY);
+
   authorizePoster(CommunityDiscussAction.Moderate, { operation: "moveCategory", categoryId });
 
   const ids = categoryRows().map((row) => row.id);

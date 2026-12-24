@@ -99,6 +99,47 @@ function entryPoints(): Record<string, Call> {
   return calls;
 }
 
+/* Every line of the rpc table, by its name. */
+function rpcCalls(): Record<string, Call> {
+  const calls: Record<string, Call> = {};
+
+  for (const lines of Object.values(RPCS)) {
+    Object.assign(calls, lines ?? {});
+  }
+
+  return calls;
+}
+
+/*
+ * Values that are not the id of a thread, a reply or a category, each made
+ * from the id a row has. `open` and `slug` stay those of real rows, so a
+ * call that names two rows is refused for the one that is not an id.
+ */
+function notTheIds(existing: Ids): Record<string, Ids> {
+  const forms: Record<string, (id: string) => unknown> = {
+    "a list holding the id": (id) => [id],
+    "an object whose toString returns the id": (id) => ({ toString: () => id }),
+    "a number": () => 7,
+    "the id with spaces around it": (id) => ` ${id} `,
+    "the id in capitals": (id) => id.toUpperCase(),
+    "the id in braces": (id) => `{${id}}`,
+    "the id without dashes": (id) => id.replace(/-/g, ""),
+  };
+
+  const made: Record<string, Ids> = {};
+
+  for (const [what, form] of Object.entries(forms)) {
+    made[what] = {
+      ...existing,
+      thread: form(existing.thread),
+      reply: form(existing.reply),
+      category: form(existing.category),
+    } as Ids;
+  }
+
+  return made;
+}
+
 /* A forum with a category every person reads and one only Mo reads, which
    holds a thread with a reply. */
 function forum() {
@@ -199,6 +240,43 @@ test("one answer for a row that exists and an id no row has", () => {
     }
 
     equal(counts(), before);
+  });
+
+  test("a value that is not the id is refused before the hook is asked, and nothing is written", () => {
+    setUp();
+
+    const made = forum();
+    const before = counts();
+    let asked = 0;
+
+    // Mo, and a hook that allows every action: only the check of the id refuses.
+    setUp(MOD, {
+      authorize: () => {
+        asked++;
+
+        return true;
+      },
+    });
+
+    for (const [what, ids] of Object.entries(notTheIds(made.existing))) {
+      const calls = rpcCalls();
+
+      // A route's `:id` is always text.
+      if (typeof ids.thread === "string") {
+        calls["thread load"] = PAGES["thread load"];
+      }
+
+      for (const [name, call] of Object.entries(calls)) {
+        assert(throws(() => call(ids)) instanceof NotFoundError, `${name} refuses ${what}`);
+        equal(asked, 0, `${name}, ${what}: the hook was not asked`);
+      }
+    }
+
+    equal(counts(), before);
+
+    // The same call with the id itself is taken.
+    equal(rpc.pinThread(made.existing.thread, true).pinned, true);
+    assert(asked > 0, "the hook was asked");
   });
 
   test("a reply of a removed thread is answered as a reply no row has", () => {
