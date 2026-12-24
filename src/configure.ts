@@ -81,6 +81,15 @@ const DEFAULTS: Required<DiscussOptions> = {
   pageSize: 25,
 };
 
+/*
+ * The actions the app's hook is asked about for a visitor who is not signed
+ * in. Read is the one: whether the public reads a forum is the app's choice,
+ * so the hook is asked with a null userId and allows or refuses. Post and
+ * Moderate write as a person, so the package refuses them for nobody before
+ * the hook is asked.
+ */
+const PUBLIC_ACTIONS: CommunityDiscussAction[] = [CommunityDiscussAction.Read];
+
 let options: Required<DiscussOptions> = DEFAULTS;
 
 let hooks: DiscussHooks = {};
@@ -152,6 +161,12 @@ export async function authorizeAsync(
   }
 
   const userId = await currentUserAsync();
+
+  // Nobody is signed in: the package refuses every action but reading, and
+  // the hook is not asked.
+  if (userId === null && !PUBLIC_ACTIONS.includes(action)) {
+    throw new ForbiddenError();
+  }
 
   if ((await hooks.authorize(action, { ...about, userId })) !== true) {
     throw new ForbiddenError();

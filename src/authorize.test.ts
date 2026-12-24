@@ -25,6 +25,7 @@ import {
   restorePost,
   saveCategory,
 } from "./rpc";
+import * as rpc from "./rpc";
 import { findReply, findThread, isFollowing, listReplies, removeReply, setLocked } from "./threads";
 import { ADA, BEN, MOD, RESPONSE, allowOnly, category, community, counts, reply, request, setUp, thread } from "./test-data";
 
@@ -65,6 +66,7 @@ function guarded(made: Rows): Record<CommunityDiscussAction, Calls> {
       createThread: () => createThread({ categoryId: made.general.id, title: "New", body: "Text" }),
       postReply: () => postReply({ threadId: made.started.id, parentReplyId: null, body: "Hi" }),
       editThread: () => editThread(made.started.id, { title: "Changed", body: "Changed" }),
+      editReply: () => editReply(made.answer.id, "Changed"),
       removePost: () => removePost(made.started.id, null, null),
       react: () => react(made.started.id, null, ReactionKind.Heart),
       followThread: () => followThread(made.started.id, false),
@@ -263,7 +265,7 @@ test("authorize", () => {
 
     const made = rows();
 
-    setUp(null, {
+    setUp(BEN, {
       authorize: (action) => {
         if (action !== CommunityDiscussAction.Read) {
           throw new AuthError("sign in");
@@ -278,6 +280,60 @@ test("authorize", () => {
     equal(data.canPost, false);
     equal(data.canModerate, false);
     assert(throws(() => pinThread(made.started.id, true)) instanceof AuthError);
+  });
+
+  test("the table of guarded functions names every @rpc function of the package", () => {
+    const made = { general: { id: "" }, empty: { id: "" }, started: { id: "" }, answer: { id: "" }, removed: { id: "" } };
+    const calls = guarded(made as unknown as Rows);
+
+    const named = ACTIONS.flatMap((action) => Object.keys(calls[action])).filter((name) => !name.endsWith(" load"));
+
+    // threadState is a server function of rpc.ts with no @rpc build tag.
+    equal(named.sort(), Object.keys(rpc).filter((name) => name !== "threadState").sort());
+  });
+
+  test("a visitor who is not signed in is refused every function but reading, with a hook that allows everything, and the hook is asked for Read alone", () => {
+    setUp();
+
+    const made = rows();
+    const before = counts();
+    const asked: CommunityDiscussAction[] = [];
+
+    setUp(null, {
+      authorize: (action) => {
+        asked.push(action);
+
+        return true;
+      },
+    });
+
+    const calls = guarded(made);
+
+    for (const action of [CommunityDiscussAction.Post, CommunityDiscussAction.Moderate]) {
+      for (const name of Object.keys(calls[action])) {
+        const err = throws(calls[action][name]);
+
+        // The new thread page throws an AuthError for a visitor, which the
+        // app answers with its sign-in page.
+        if (name === "new thread load") {
+          assert(err instanceof AuthError, `${name} refuses a visitor, got ${err}`);
+          continue;
+        }
+
+        assert(err instanceof ForbiddenError, `${name} refuses a visitor, got ${err}`);
+        equal([name, err.message], [name, ""]);
+      }
+    }
+
+    equal(asked, []);
+    equal(counts(), before);
+
+    // With no currentUserId hook the person is nobody too.
+    configure({}, { authorize: () => true });
+
+    assert(throws(() => createThread({ categoryId: made.general.id, title: "New", body: "Text" })) instanceof ForbiddenError);
+    assert(throws(() => categoriesLoad(request(), RESPONSE)) instanceof ForbiddenError);
+    equal(counts(), before);
   });
 
   test("the hook is given the action, the current user and what the action is about", () => {

@@ -24,8 +24,8 @@ No key must be set. The one key, `pageSize`, is under Configuration.
 ### Setup
 
 `authorize` and `currentUserId` are required. This call needs
-`@elements/auth`: anyone reads, a signed-in person posts, and a person with
-the `staff` role moderates.
+`@elements/auth`: anyone reads, a user with the `member` role posts, and a
+user with the `staff` role moderates.
 
 ```ts setup/packages.ts
 import * as auth from "@elements/auth";
@@ -34,17 +34,23 @@ import { CommunityDiscussAction } from "@elements/community-discuss/models";
 
 communityDiscuss.configure({}, {
   authorize: (action) => {
-    if (action === CommunityDiscussAction.Read) {
-      return true;
+    switch (action) {
+      case CommunityDiscussAction.Read:
+        return true;
+
+      case CommunityDiscussAction.Post:
+        auth.requireRoles(["member"]);
+
+        return true;
+
+      case CommunityDiscussAction.Moderate:
+        auth.requireRoles(["staff"]);
+
+        return true;
+
+      default:
+        return false;
     }
-
-    const user = auth.currentUser();
-
-    if (user === undefined) {
-      return false;
-    }
-
-    return action === CommunityDiscussAction.Post || user.roles.includes("staff");
   },
   currentUserId: () => auth.currentUser()?.id ?? null,
   user: (userId) => {
@@ -55,8 +61,9 @@ communityDiscuss.configure({}, {
 });
 ```
 
-`authorize` alone decides who may post, and `() => true` lets every person
-post and moderate.
+For a visitor who is not signed in the package asks `authorize` about `Read`
+alone, so the hook decides whether the public reads the forum. The package
+refuses that visitor `Post` and `Moderate` before it asks the hook.
 
 ### Routes
 

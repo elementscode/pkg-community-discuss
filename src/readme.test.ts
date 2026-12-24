@@ -1,13 +1,13 @@
-import { equal, test } from "@elements/app";
+import { ForbiddenError, equal, test } from "@elements/app";
 import * as communityDiscuss from "./index";
-import { ReplyNotificationData, replyFragment } from "./models";
+import { CommunityDiscussAction, ReplyNotificationData, replyFragment } from "./models";
 import type { CategoriesLinks } from "./pages/categories";
 import type { CategoryLinks } from "./pages/category";
 import type { DiscussionsLinks } from "./pages/discussions";
 import type { NewThreadLinks } from "./pages/new-thread";
 import type { SearchLinks } from "./pages/search";
 import type { ThreadLinks } from "./pages/thread";
-import { ADA, BEN, category, reply, thread } from "./test-data";
+import { ADA, BEN, MOD, category, reply, thread } from "./test-data";
 
 /*
  * The README's examples of what an app writes now that the package holds no
@@ -66,10 +66,48 @@ const categories: CategoriesLinks = {
 
 const sent: { to: string; data: ReplyNotificationData }[] = [];
 
+/* `auth` stands for @elements/auth: `roles` holds each user's roles in place
+   of the app's users table, and `signedIn` is the id of the session's user. */
+const roles = new Map<string, string[]>([[ADA, ["member"]], [BEN, ["member"]], [MOD, ["member", "staff"]]]);
+
+let signedIn: string | null = ADA;
+
+const auth = {
+  currentUser(): { id: string } | undefined {
+    return signedIn !== null && roles.has(signedIn) ? { id: signedIn } : undefined;
+  },
+
+  requireRoles(needed: string[]): void {
+    const held = signedIn === null ? undefined : roles.get(signedIn);
+
+    if (!held || !needed.every((role) => held.includes(role))) {
+      throw new ForbiddenError();
+    }
+  },
+};
+
 function configureAsTheReadmeDoes(): void {
   communityDiscuss.configure({ pageSize: 25 }, {
-    authorize: () => true,
-    currentUserId: () => ADA,
+    authorize: (action) => {
+      switch (action) {
+        case CommunityDiscussAction.Read:
+          return true;
+
+        case CommunityDiscussAction.Post:
+          auth.requireRoles(["member"]);
+
+          return true;
+
+        case CommunityDiscussAction.Moderate:
+          auth.requireRoles(["staff"]);
+
+          return true;
+
+        default:
+          return false;
+      }
+    },
+    currentUserId: () => auth.currentUser()?.id ?? null,
     onReplied: (added, about, followerUserIds) => {
       const threadUrl = `${APP_URL}/community/threads/${about.id}`;
 
@@ -97,6 +135,50 @@ test("the readme's onReplied hook gives each follower an email whose links the a
   equal(added.authorUserId, BEN);
   equal(sent[0].data.threadUrl, `https://example.test/community/threads/${started.id}`);
   equal(sent[0].data.replyUrl, `https://example.test/community/threads/${started.id}#reply-${added.id}`);
+});
+
+test("the readme's authorize lets anyone read, a member post and staff moderate, and refuses every other person", async () => {
+  const general = category(`Readme Roles ${crypto.randomUUID().slice(0, 8)}`);
+  const started = thread(general.id, "Roles");
+  const stranger = crypto.randomUUID();
+
+  roles.set(stranger, []);
+  configureAsTheReadmeDoes();
+
+  async function refused(call: () => unknown): Promise<boolean> {
+    try {
+      await call();
+    } catch (err) {
+      return err instanceof ForbiddenError;
+    }
+
+    return false;
+  }
+
+  const read = () => communityDiscuss.refreshThread(started.id);
+  const post = () => communityDiscuss.followThread(started.id, true);
+  const moderate = () => communityDiscuss.pinThread(started.id, false);
+
+  const want: [string | null, boolean, boolean, boolean][] = [
+    [null, false, true, true],
+    [stranger, false, true, true],
+    [BEN, false, false, true],
+    [MOD, false, false, false],
+  ];
+
+  for (const [userId, readRefused, postRefused, moderateRefused] of want) {
+    signedIn = userId;
+
+    equal([userId, await refused(read), await refused(post), await refused(moderate)], [
+      userId,
+      readRefused,
+      postRefused,
+      moderateRefused,
+    ]);
+  }
+
+  signedIn = ADA;
+  communityDiscuss.configure();
 });
 
 test("the readme's links name a page for every link a page shows", () => {
