@@ -367,14 +367,19 @@ export interface PageHeadLinks {
   /** The discussions page, for the tab of all threads. */
   discussions: string;
 
-  /** The page of the category with a slug, for that category's tab. */
-  category: (slug: string) => string;
+  /**
+   * The page of the category with a slug, for that category's tab. With
+   * null, for an app with no category page, the row has no tabs.
+   */
+  category: ((slug: string) => string) | null;
 
   /**
    * The search page, which the search box sends its words to as "q". The
-   * search page leaves it out, and its search box asks the page's own address.
+   * search page leaves it out, and its search box asks the page's own
+   * address. With null, for an app with no search page, the row has no
+   * search box.
    */
-  search?: string;
+  search?: string | null;
 }
 
 /** The links of a list of threads. */
@@ -382,8 +387,11 @@ export interface ThreadListLinks {
   /** The page of the thread with an id. */
   thread: (id: string) => string;
 
-  /** The page of the category with a slug. */
-  category: (slug: string) => string;
+  /**
+   * The page of the category with a slug. With null, for an app with no
+   * category page, a row's category is text with no link.
+   */
+  category: ((slug: string) => string) | null;
 }
 
 /**

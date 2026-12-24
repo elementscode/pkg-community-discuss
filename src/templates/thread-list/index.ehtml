@@ -34,7 +34,8 @@ import { countText } from "../../models";
         <Badge e:if={thread.pinned} variant="info" icon="inline-start"><Icon name="arrow-up" size={12} /> Pinned</Badge>
         <Badge e:if={thread.locked} variant="neutral">Locked</Badge>
         <Badge e:if={thread.removed} variant="danger">Removed</Badge>
-        <a e:if={showCategory} class="community-discuss-row-category" href={links.category(thread.categorySlug)}>{thread.categoryName}</a>
+        <a e:if={showCategory && links.category !== null} class="community-discuss-row-category" href={links.category(thread.categorySlug)}>{thread.categoryName}</a>
+        <span e:if={showCategory && links.category === null} class="community-discuss-row-category">{thread.categoryName}</span>
         <span e:if={showCategory} class="community-discuss-row-sep" aria-hidden="true">&middot;</span>
         <span>by <span class="community-discuss-row-name">{thread.author.name}</span></span>
         <span class="community-discuss-row-sep" aria-hidden="true">&middot;</span>

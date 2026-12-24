@@ -30,11 +30,19 @@ export interface ThreadLinks {
   /** The discussions page, for the link back. */
   discussions: string;
 
-  /** The page of the category with a slug, for the thread's category. */
-  category: (slug: string) => string;
+  /**
+   * The page of the category with a slug, for the thread's category. null
+   * when the app has no category page, and the category's name is then text
+   * with no link.
+   */
+  category: ((slug: string) => string) | null;
 
-  /** The app's sign-in page, offered to a visitor who is not signed in. */
-  signIn: string;
+  /**
+   * The app's sign-in page, offered to a visitor who is not signed in. null
+   * when the app has no sign-in page, and the page then shows "Sign in" as
+   * text.
+   */
+  signIn: string | null;
 }
 
 /**

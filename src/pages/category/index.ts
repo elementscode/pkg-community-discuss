@@ -39,8 +39,11 @@ export interface CategoryLinks {
   /** The page of the thread with an id. */
   thread: (id: string) => string;
 
-  /** The search page, which the search box sends its words to as "q". */
-  search: string;
+  /**
+   * The search page, which the search box sends its words to as "q". null
+   * when the app has no search page, and the page then has no search box.
+   */
+  search: string | null;
 
   /**
    * The new thread page. An app ends the address with "?category=" and
@@ -48,8 +51,11 @@ export interface CategoryLinks {
    */
   newThread: string;
 
-  /** The app's sign-in page, offered to a visitor who is not signed in. */
-  signIn: string;
+  /**
+   * The app's sign-in page, offered to a visitor who is not signed in. null
+   * when the app has no sign-in page, and the page then draws no link to it.
+   */
+  signIn: string | null;
 }
 
 /**

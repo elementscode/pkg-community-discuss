@@ -21,7 +21,8 @@ import { Pager } from "../../templates/thread-list";
         <h2 class="community-discuss-hit-title"><a href={links.thread(hit.thread.id)}>{hit.thread.title}</a></h2>
         <p class="community-discuss-hit-excerpt">{hit.excerpt}</p>
         <p class="community-discuss-hit-meta">
-          <a href={links.category(hit.thread.categorySlug)}>{hit.thread.categoryName}</a>
+          <a e:if={links.category !== null} href={links.category(hit.thread.categorySlug)}>{hit.thread.categoryName}</a>
+          <span e:else>{hit.thread.categoryName}</span>
           &middot; by {hit.thread.author.name}
           &middot; {hit.thread.ago}
           &middot; {countText(hit.thread.replyCount, "reply", "replies")}

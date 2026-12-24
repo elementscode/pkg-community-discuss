@@ -10,11 +10,11 @@ import { Pager, ThreadList } from "../../templates/thread-list";
 <Discussions (data: DiscussionsData, links: DiscussionsLinks)>
   <div class="community-discuss-page community-discuss-discussions">
     <PageHeader title={data.title} description="Ask a question, share what you made, or start a conversation.">
-      <ButtonLink e:if={data.canModerate} slot="actions" href={links.categories}>Categories</ButtonLink>
+      <ButtonLink e:if={data.canModerate && links.categories !== null} slot="actions" href={links.categories}>Categories</ButtonLink>
       <ButtonLink e:if={data.canPost} slot="actions" href={links.newThread} variant="primary">
         <Icon name="plus" /> New thread
       </ButtonLink>
-      <ButtonLink e:if={!data.signedIn} slot="actions" href={links.signIn} variant="primary">Sign in to post</ButtonLink>
+      <ButtonLink e:if={!data.signedIn && links.signIn !== null} slot="actions" href={links.signIn} variant="primary">Sign in to post</ButtonLink>
       <PageHead {links} tabs={data.categories} />
     </PageHeader>
 
@@ -26,7 +26,8 @@ import { Pager, ThreadList } from "../../templates/thread-list";
 
       <ul class="community-discuss-categories-list">
         <li e:for={category of data.categories} class="community-discuss-category">
-          <a class="community-discuss-category-name" href={links.category(category.slug)}>{category.name}</a>
+          <a e:if={links.category !== null} class="community-discuss-category-name" href={links.category(category.slug)}>{category.name}</a>
+          <span e:else class="community-discuss-category-name">{category.name}</span>
           <span e:if={category.description !== null} class="community-discuss-category-about">{category.description}</span>
           <span class="community-discuss-category-count">
             {category.threads}<span e:if={category.lastAgo !== ""}> &middot; active {category.lastAgo}</span>

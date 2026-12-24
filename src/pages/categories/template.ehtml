@@ -129,7 +129,8 @@ function onArchive(view: View, ui: Ui, row: CategoryRow): void {
           <tbody>
             <tr e:for={row of view.rows}>
               <TableCell>
-                <a href={links.category(row.slug)}>{row.name}</a>
+                <a e:if={links.category !== null} href={links.category(row.slug)}>{row.name}</a>
+                <span e:else>{row.name}</span>
                 <Badge e:if={row.archived} variant="neutral">Archived</Badge>
               </TableCell>
               <TableCell>{row.description ?? ""}</TableCell>

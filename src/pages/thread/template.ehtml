@@ -393,7 +393,8 @@ function participants(thread: ThreadState): Post["author"][] {
       <p class="community-discuss-back">
         <a href={links.discussions}><Icon name="chevron-left" size={14} /> Discussions</a>
         <span class="community-discuss-back-sep" aria-hidden="true">/</span>
-        <a href={links.category(view.thread.categorySlug)}>{view.thread.categoryName}</a>
+        <a e:if={links.category !== null} href={links.category(view.thread.categorySlug)}>{view.thread.categoryName}</a>
+        <span e:else>{view.thread.categoryName}</span>
       </p>
 
       <h1 class="community-discuss-thread-title">{view.thread.title}</h1>
@@ -478,7 +479,8 @@ function participants(thread: ThreadState): Post["author"][] {
         </form>
 
         <p e:if={data.viewer === null && !view.thread.locked} class="community-discuss-join">
-          <a href={links.signIn}>Sign in</a> to reply.
+          <a e:if={links.signIn !== null} href={links.signIn}>Sign in</a>
+          <span e:else>Sign in</span> to reply.
         </p>
       </section>
     </div>

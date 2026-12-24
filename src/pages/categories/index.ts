@@ -16,8 +16,11 @@ export interface CategoriesLinks {
   /** The discussions page, for the link back. */
   discussions: string;
 
-  /** The page of the category with a slug. */
-  category: (slug: string) => string;
+  /**
+   * The page of the category with a slug. null when the app has no category
+   * page, and a category's name is then text with no link.
+   */
+  category: ((slug: string) => string) | null;
 }
 
 /**

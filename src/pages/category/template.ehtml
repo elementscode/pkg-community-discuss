@@ -14,7 +14,7 @@ import { Pager, ThreadList } from "../../templates/thread-list";
       <ButtonLink e:if={data.canPost} slot="actions" href={links.newThread} variant="primary">
         <Icon name="plus" /> New thread
       </ButtonLink>
-      <ButtonLink e:if={!data.signedIn} slot="actions" href={links.signIn} variant="primary">Sign in to post</ButtonLink>
+      <ButtonLink e:if={!data.signedIn && links.signIn !== null} slot="actions" href={links.signIn} variant="primary">Sign in to post</ButtonLink>
       <PageHead {links} tabs={data.categories} active={data.id} />
     </PageHeader>
 

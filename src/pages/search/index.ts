@@ -25,8 +25,11 @@ export interface SearchLinks {
   /** The page of the thread with an id. */
   thread: (id: string) => string;
 
-  /** The page of the category with a slug. */
-  category: (slug: string) => string;
+  /**
+   * The page of the category with a slug. null when the app has no category
+   * page, and a category's name is then text with no link.
+   */
+  category: ((slug: string) => string) | null;
 }
 
 /**

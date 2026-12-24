@@ -43,23 +43,36 @@ export interface DiscussionsLinks {
   /** The discussions page itself, for the tab of all threads. */
   discussions: string;
 
-  /** The page of the category with a slug. */
-  category: (slug: string) => string;
+  /**
+   * The page of the category with a slug. null when the app has no category
+   * page: a category's name is then text with no link, and the page has no
+   * tabs.
+   */
+  category: ((slug: string) => string) | null;
 
   /** The page of the thread with an id. */
   thread: (id: string) => string;
 
-  /** The search page, which the search box sends its words to as "q". */
-  search: string;
+  /**
+   * The search page, which the search box sends its words to as "q". null
+   * when the app has no search page, and the page then has no search box.
+   */
+  search: string | null;
 
   /** The new thread page. */
   newThread: string;
 
-  /** The categories page, which a moderator is offered. */
-  categories: string;
+  /**
+   * The categories page, which a moderator is offered. null when the app
+   * has no categories page, and the page then draws no link to it.
+   */
+  categories: string | null;
 
-  /** The app's sign-in page, offered to a visitor who is not signed in. */
-  signIn: string;
+  /**
+   * The app's sign-in page, offered to a visitor who is not signed in. null
+   * when the app has no sign-in page, and the page then draws no link to it.
+   */
+  signIn: string | null;
 }
 
 /**

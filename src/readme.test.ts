@@ -104,6 +104,6 @@ test("the readme's links name a page for every link a page shows", () => {
   equal(categoryLinks("help").newThread, "/community/new?category=help");
   equal(threadLinks("abc").signIn, "/account/sign-in?next=/community/threads/abc");
   equal(newThread.thread("abc"), "/community/threads/abc");
-  equal(search.category("help"), "/community/c/help");
-  equal(categories.category("help"), "/community/c/help");
+  equal(search.category?.("help"), "/community/c/help");
+  equal(categories.category?.("help"), "/community/c/help");
 });

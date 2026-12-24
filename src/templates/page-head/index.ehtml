@@ -23,7 +23,9 @@ export interface CategoryTab {
 
 <PageHead (
   /* Where the tabs and the search box lead. With no links.search, the search
-     box asks the address the browser is on, as it does on the search page. */
+     box asks the address the browser is on, as it does on the search page.
+     With a null links.search the row has no search box, and with a null
+     links.category it has no tabs. */
   links: PageHeadLinks,
 
   /* The words already searched for, on the search page. */
@@ -36,17 +38,22 @@ export interface CategoryTab {
   active: string = "",
 )>
   <div class="community-discuss-head">
-    <ToolbarForm class="community-discuss-search" action={links.search ?? ""} label="Search threads and replies">
+    <ToolbarForm
+      e:if={links.search !== null}
+      class="community-discuss-search"
+      action={links.search ?? ""}
+      label="Search threads and replies"
+    >
       <InputGroup slot="search">
         <Input type="search" name="q" value={query} placeholder="Search threads and replies" aria-label="Search threads and replies" />
         <InputGroupAddon><Icon name="search" /></InputGroupAddon>
       </InputGroup>
     </ToolbarForm>
 
-    <Tabs e:if={tabs.length > 0} value={active === "" ? "all" : active}>
+    <Tabs e:if={tabs.length > 0 && links.category !== null} value={active === "" ? "all" : active}>
       <TabsList label="Categories" class="community-discuss-tabs">
         <TabsTriggerLink value="all" href={links.discussions}>All</TabsTriggerLink>
-        <TabsTriggerLink e:for={tab of tabs} value={tab.id} href={links.category(tab.slug)}>{tab.name}</TabsTriggerLink>
+        <TabsTriggerLink e:for={tab of tabs} value={tab.id} href={links.category ? links.category(tab.slug) : ""}>{tab.name}</TabsTriggerLink>
       </TabsList>
     </Tabs>
   </div>
