@@ -3,13 +3,13 @@ import "../../templates/page-head/style.css";
 import type { CategoriesData, CategoriesLinks } from "./index";
 import { Badge } from "@elements/ui/badge";
 import { Button } from "@elements/ui/button";
+import { Empty } from "@elements/ui/empty";
 import { Field } from "@elements/ui/field";
 import { FormSection } from "@elements/ui/form-section";
 import { Icon } from "@elements/ui/icon";
 import { Input } from "@elements/ui/input";
+import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@elements/ui/item";
 import { PageHeader } from "@elements/ui/page-header";
-import { Table, TableCell, TableHead } from "@elements/ui/table";
-import { TableFrame } from "@elements/ui/table-frame";
 import type { CategoryRow } from "../../models";
 import { archiveCategory, moveCategory, refreshCategories, saveCategory } from "../../rpc";
 
@@ -31,6 +31,11 @@ interface Ui {
   busy: string;
   error: string;
   formError: string;
+}
+
+/* How many threads a category holds, such as "1 thread" or "12 threads". */
+function threadsText(count: number): string {
+  return count === 1 ? "1 thread" : `${count} threads`;
 }
 
 function clear(form: CategoryForm, ui: Ui): void {
@@ -111,62 +116,51 @@ function onArchive(view: View, ui: Ui, row: CategoryRow): void {
       backText="Discussions"
     />
 
-    <TableFrame
-      total={view.rows.length === 0 ? 0 : undefined}
-      emptyTitle="No categories yet"
-      emptyDescription="Add the first category with the form under this list."
-    >
-      <Table label="Categories">
-        <table>
-          <thead>
-            <tr>
-              <TableHead>Name</TableHead>
-              <TableHead>Description</TableHead>
-              <TableHead align="end">Threads</TableHead>
-              <TableHead align="end">Actions</TableHead>
-            </tr>
-          </thead>
-          <tbody>
-            <tr e:for={row of view.rows}>
-              <TableCell>
-                <a e:if={links.category !== null} href={links.category(row.slug)}>{row.name}</a>
-                <span e:else>{row.name}</span>
-                <Badge e:if={row.archived} variant="neutral">Archived</Badge>
-              </TableCell>
-              <TableCell>{row.description ?? ""}</TableCell>
-              <TableCell align="end">{row.threadCount}</TableCell>
-              <TableCell align="end">
-                <span class="community-discuss-categories-actions">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    aria-label={`Move ${row.name} up`}
-                    disabled={view.rows[0].id === row.id}
-                    loading={ui.busy === `move:-1:${row.id}`}
-                    onclick={() => onMove(view, ui, row, -1)}
-                  ><Icon name="arrow-up" /></Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    aria-label={`Move ${row.name} down`}
-                    disabled={view.rows[view.rows.length - 1].id === row.id}
-                    loading={ui.busy === `move:1:${row.id}`}
-                    onclick={() => onMove(view, ui, row, 1)}
-                  ><Icon name="arrow-down" /></Button>
-                  <Button size="sm" onclick={() => startRename(form, ui, row)}>Rename</Button>
-                  <Button
-                    size="sm"
-                    class="community-discuss-categories-toggle"
-                    loading={ui.busy === `archive:${row.id}`}
-                    onclick={() => onArchive(view, ui, row)}
-                  >{row.archived ? "Restore" : "Archive"}</Button>
-                </span>
-              </TableCell>
-            </tr>
-          </tbody>
-        </table>
-      </Table>
-    </TableFrame>
+    <Empty
+      e:if={view.rows.length === 0}
+      variant="outline"
+      title="No categories yet"
+      description="Add the first category with the form under this list."
+    />
+
+    <ItemGroup e:else gap label="Categories">
+      <Item e:for={row of view.rows} variant="outline" size="sm">
+        <ItemContent>
+          <ItemTitle class="community-discuss-categories-title">
+            <a e:if={links.category !== null} href={links.category(row.slug)}>{row.name}</a>
+            <span e:else>{row.name}</span>
+            <Badge e:if={row.archived} variant="neutral">Archived</Badge>
+          </ItemTitle>
+          <ItemDescription e:if={row.description}>{row.description ?? ""}</ItemDescription>
+        </ItemContent>
+        <ItemActions>
+          <span class="community-discuss-categories-count">{threadsText(row.threadCount)}</span>
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-label={`Move ${row.name} up`}
+            disabled={view.rows[0].id === row.id}
+            loading={ui.busy === `move:-1:${row.id}`}
+            onclick={() => onMove(view, ui, row, -1)}
+          ><Icon name="arrow-up" /></Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-label={`Move ${row.name} down`}
+            disabled={view.rows[view.rows.length - 1].id === row.id}
+            loading={ui.busy === `move:1:${row.id}`}
+            onclick={() => onMove(view, ui, row, 1)}
+          ><Icon name="arrow-down" /></Button>
+          <Button size="sm" onclick={() => startRename(form, ui, row)}>Rename</Button>
+          <Button
+            size="sm"
+            class="community-discuss-categories-toggle"
+            loading={ui.busy === `archive:${row.id}`}
+            onclick={() => onArchive(view, ui, row)}
+          >{row.archived ? "Restore" : "Archive"}</Button>
+        </ItemActions>
+      </Item>
+    </ItemGroup>
 
     <p class="community-discuss-categories-error" role="alert">{ui.error}</p>
 
