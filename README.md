@@ -86,14 +86,12 @@ export default function route(req: Request, res: Response) {
 ```
 
 ```ehtml app/pages/discussions/template.ehtml
-import "#app/shared/styles/page.css";
+import "./style.css";
 import type { DiscussionsData } from "@elements/community-discuss/pages/discussions";
 import { Discussions } from "@elements/community-discuss/pages/discussions/template";
 
 <html lang="en" (data: DiscussionsData)>
-  <head>
-    <title>{data.title}</title>
-  </head>
+  <head><title>{data.title}</title></head>
   <body>
     <Discussions
       {data}
@@ -111,7 +109,11 @@ import { Discussions } from "@elements/community-discuss/pages/discussions/templ
 </html>
 ```
 
-Each other page is the same two files with its own folder, tag, data type
+```css app/pages/discussions/style.css
+@import "#app/shared/styles/page.css";
+```
+
+Each other page is the same three files with its own folder, tag, data type
 and `links`, all listed under Pages. `null` is passed for a page the app
 does not have. The two optional pages are
 `app.route("/community/c/:slug", category)` and
