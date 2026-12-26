@@ -1,3 +1,5 @@
+![The discussions page: threads with their category, author, reply count and last reply, with search and a tab for each category.](.github/community-discuss.png)
+
 # @elements/community-discuss
 
 A community forum, or discussion board, for an app: categories, threads,
@@ -8,7 +10,13 @@ own users. A thread's body and a reply are Markdown. A short list of plain HTML
 tags in the text is drawn, any other tag is shown as text, and an image in
 the text is shown as a link to its address.
 
-Its page: https://elements.dev/packages/@elements/community-discuss
+Install [Elements](https://elements.dev), then add this package to your app:
+
+```bash Terminal
+elements install @elements/community-discuss
+```
+
+Or tell your agent to add `@elements/community-discuss` to your app.
 
 ## Integration
 
